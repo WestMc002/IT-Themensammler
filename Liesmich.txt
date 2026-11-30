@@ -323,6 +323,13 @@ aktualisieren". Das ZIP enthält dafür im Ordner "Update-von-1.22" eine Kopie
 der EXE unter dem früheren Namen (nur für das Update älterer Versionen).
 
 Versionen
+1.42  Dateien mit Größengrenze (Daten, Einstellungen, Wiederherstellen,
+      Excel-Import, Bilder, Update-Status und Journal) werden nur einmal
+      geöffnet und die Grenze beim Lesen durchgesetzt; im Temp-Ordner wird mit
+      Administratorrechten nichts mehr gelesen oder gelöscht (auch nicht bei
+      den Screenshots); während ein Update vorbereitet wird oder der Dienst
+      beendet wird, beginnt kein AD-Abgleich und kein Aufräumen mehr, ein
+      laufender wird vorher abgewartet
 1.38  Firewall-Regel enger: nur TCP, nur das Programm des Dienstes, nur
       Domäne und privates Netz, keine Verbindungen über das Internet (edge=no)
       und nur aus dem eigenen Teilnetz bzw. privaten Adressbereichen; die

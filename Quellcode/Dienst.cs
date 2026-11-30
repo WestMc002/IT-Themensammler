@@ -52,8 +52,19 @@ namespace ITThemensammler
             }
         }
 
+        /// <summary>Vor dem Beenden: keine neue Hintergrundarbeit, laufende (AD-Abgleich, Aufräumen) höchstens 25 s abwarten.</summary>
+        private void HintergrundAbschliessen()
+        {
+            Hintergrund.Sperren();
+            if (Hintergrund.Laufend == 0) return;
+            try { RequestAdditionalTime(30000); } catch { }
+            if (!Hintergrund.Warten(TimeSpan.FromSeconds(25)))
+                Speicher.Protokoll("Dienst beendet, obwohl noch ein Abgleich oder eine Aufräumarbeit lief");
+        }
+
         protected override void OnStop()
         {
+            HintergrundAbschliessen();
             UpdatePruefung.DienstBeenden();
             _server.Stoppen();
             Ereignis.Schreiben(Ereignis.Beendet, EventLogEntryType.Information, "Dienst beendet.");
@@ -61,6 +72,7 @@ namespace ITThemensammler
 
         protected override void OnShutdown()
         {
+            HintergrundAbschliessen();
             UpdatePruefung.DienstBeenden();
             _server.Stoppen();
             Ereignis.Schreiben(Ereignis.Beendet, EventLogEntryType.Information, "Dienst beendet (Windows fährt herunter).");

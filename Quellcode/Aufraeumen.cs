@@ -43,6 +43,20 @@ namespace ITThemensammler
         /// <summary>Frist anwenden und verwaiste Bilder löschen. Liefert die Zahl der gelöschten Themen.</summary>
         public static int Ausfuehren()
         {
+            // während ein Update vorbereitet wird bzw. der Dienst beendet wird, nichts mehr beginnen
+            if (!Hintergrund.Beginnen()) return 0;
+            try
+            {
+                return AusfuehrenAngemeldet();
+            }
+            finally
+            {
+                Hintergrund.Fertig();
+            }
+        }
+
+        private static int AusfuehrenAngemeldet()
+        {
             if (Interlocked.Exchange(ref _laeuft, 1) == 1) return 0;
             try
             {

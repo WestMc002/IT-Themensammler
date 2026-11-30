@@ -50,7 +50,7 @@ namespace ITThemensammler
             try
             {
                 var e = Speicher.EinstellungenLesen();
-                if (e.adAbgleich != true || e.adOus.Count == 0) return;
+                if (e.adAbgleich != true || e.adOus.Count == 0 || Hintergrund.Gesperrt) return;
                 DateTime letzter;
                 if (DateTime.TryParse(e.adLetzter, CultureInfo.InvariantCulture, DateTimeStyles.None, out letzter)
                     && DateTime.Now - letzter < TimeSpan.FromHours(23)) return;
@@ -64,6 +64,20 @@ namespace ITThemensammler
 
         /// <summary>Abgleich ausführen. Gibt das Ergebnis als Text zurück; Fehler werden gespeichert und weitergereicht.</summary>
         public static string Abgleichen(string anlass)
+        {
+            // während ein Update vorbereitet wird bzw. der Dienst beendet wird, keinen Abgleich mehr beginnen
+            if (!Hintergrund.Beginnen()) throw new InvalidOperationException("Gerade wird ein Update installiert. Der Abgleich ist danach wieder möglich.");
+            try
+            {
+                return AbgleichenAngemeldet(anlass);
+            }
+            finally
+            {
+                Hintergrund.Fertig();
+            }
+        }
+
+        private static string AbgleichenAngemeldet(string anlass)
         {
             if (Interlocked.Exchange(ref _laeuft, 1) == 1) throw new InvalidOperationException("Der Abgleich läuft gerade.");
             try

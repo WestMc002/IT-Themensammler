@@ -272,7 +272,7 @@ namespace ITThemensammler
                     string datei = Speicher.LogoPfad(dunkel);
                     if (!File.Exists(datei)) datei = Speicher.LogoPfad(!dunkel); // nur ein Logo hochgeladen: für beide Modi
                     if (!File.Exists(datei)) throw new WebFehler(404, "Kein Kundenlogo hinterlegt.");
-                    Senden(ctx, 200, File.ReadAllBytes(datei), "image/png", true);
+                    Senden(ctx, 200, SafeIo.ReadBytes(datei, MaxBild), "image/png", true);
                     return;
             }
             throw new WebFehler(404, "Nicht gefunden.");
@@ -967,7 +967,7 @@ namespace ITThemensammler
                 });
                 string datei = Speicher.AnhangPfad(id);
                 if (!sichtbar || !File.Exists(datei)) throw new WebFehler(404, "Zu diesem Thema gibt es kein Bild.");
-                Senden(ctx, 200, File.ReadAllBytes(datei), "image/jpeg", true);
+                Senden(ctx, 200, SafeIo.ReadBytes(datei, MaxAnhang), "image/jpeg", true);
                 return;
             }
             if (m != "PUT" && m != "DELETE") throw new WebFehler(405, "Nicht erlaubt.");

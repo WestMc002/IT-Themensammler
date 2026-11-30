@@ -53,7 +53,6 @@ namespace ITThemensammler
         public static string Folder { get { return Path.Combine(Speicher.StandardOrdner, "Update"); } }
         public static string LogFile { get { return Path.Combine(Folder, "Update.log"); } }
         /// <summary>Ordner bis 1.31 (Ergebnis eines Updates, das die alte Version gestartet hat).</summary>
-        internal static string OldFolder { get { return Path.Combine(Path.GetTempPath(), "IT-Themensammler-Update"); } }
 
         /// <summary>Datenordner absichern und den Arbeitsordner anlegen (kein umgeleiteter Ordner).</summary>
         internal static void FolderAnlegen()
@@ -512,9 +511,8 @@ namespace ITThemensammler
             try
             {
                 string marker = Path.Combine(dir, PendingMarker);
-                if (new FileInfo(marker).Length > 4096) return false;
                 var lines = new List<string>();
-                foreach (string l in File.ReadAllLines(marker, Encoding.UTF8))
+                foreach (string l in SafeIo.ReadLines(marker, 4096))
                 {
                     string t = l.Trim().TrimStart('﻿');
                     if (t.Length > 0) lines.Add(t);
@@ -539,8 +537,10 @@ namespace ITThemensammler
             Func<string, bool> allowed = d => string.Equals(d, exe, StringComparison.OrdinalIgnoreCase) || string.Equals(d, manual, StringComparison.OrdinalIgnoreCase);
             if (!ReadMarker(dir)) return false;
             string journal = Path.Combine(dir, "Wiederherstellung.txt");
-            if (!File.Exists(journal) || new FileInfo(journal).Length > 64 * 1024) return false;
-            string[] lines = File.ReadAllLines(journal, Encoding.UTF8);
+            if (!File.Exists(journal)) return false;
+            string[] lines;
+            try { lines = SafeIo.ReadLines(journal, 64 * 1024); }
+            catch { return false; }
             if (lines.Length < 2 || !lines[0].StartsWith("IT-Themensammler ", StringComparison.Ordinal) ||
                 !lines[0].EndsWith(" - Wiederherstellungsjournal", StringComparison.Ordinal) || lines[1] != JournalFormat) return false;
             var planned = new List<string>();
@@ -844,6 +844,9 @@ namespace ITThemensammler
                 // Programmordner ohne Schreibrechte: Skript mit Administratorrechten starten
                 // (das Verwaltungsfenster läuft ohnehin als Administrator, der Dienst als SYSTEM)
                 if (!ausDienst && !CanWrite(Path.GetDirectoryName(exe))) start.Verb = "runas";
+                // im Dienst unmittelbar vor dem Start noch einmal prüfen: keine Hintergrundarbeit mehr (Sperre ist gesetzt)
+                if (ausDienst && (!Hintergrund.Gesperrt || Hintergrund.Laufend > 0))
+                    throw new InvalidOperationException("Im Dienst läuft noch ein Abgleich oder eine Aufräumarbeit.");
                 Process p;
                 try { p = Process.Start(start); }
                 catch (System.ComponentModel.Win32Exception ex)
@@ -997,8 +1000,9 @@ namespace ITThemensammler
         {
             try
             {
+                // nur der geschützte Datenordner; die alte Update.log im Temp-Ordner (Updates aus 1.31 und älter) wird mit
+                // Administratorrechten weder gelesen noch gelöscht
                 string file = LogFile;
-                if (!File.Exists(file)) file = Path.Combine(OldFolder, "Update.log"); // Update, das noch die Version bis 1.31 gestartet hat
                 if (!File.Exists(file)) return null;
                 using (var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
@@ -1514,21 +1518,33 @@ try {
       if (([int64]$rule.FileSystemRights -band $writeMask) -ne 0) { throw ('Nicht geschuetzt (Schreibrecht fuer ' + $rule.IdentityReference.Value + '): ' + $p) }
     }
   }
+  # begrenzt lesen: einmal oeffnen, hoechstens max + 1 Bytes aus demselben Stream, mehr = zu gross
+  function Read-Small([string]$path, [int]$max, [string]$what) {
+    $fs = [System.IO.File]::Open($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+    try {
+      $buf = New-Object byte[] ($max + 1)
+      $n = 0
+      while ($n -lt $buf.Length) { $k = $fs.Read($buf, $n, $buf.Length - $n); if ($k -le 0) { break }; $n += $k }
+    } finally { $fs.Dispose() }
+    if ($n -gt $max) { throw ($what + ' ist zu gross.') }
+    $text = (New-Object System.Text.UTF8Encoding($false)).GetString($buf, 0, $n).TrimStart([char]0xFEFF)
+    if ($text.EndsWith([string][char]10)) { $text = $text.Substring(0, $text.Length - 1) }
+    if ($text.Length -eq 0) { return ,@() }
+    return ,($text.Replace([string][char]13 + [char]10, [string][char]10).Split([char]10))
+  }
   Assert-Protected $Work
   Assert-Protected $markerFile
-  if ((Get-Item -LiteralPath $markerFile).Length -gt 4096) { throw 'Der Status ist zu gross.' }
   $altDir = Join-Path $Work 'Alt'
   # nur Journalformat 2; das Vorformat bis 1.35 (Merker nur mit dem Alt-Ordner, keine Pruefsummen) gilt als ungeklaert
-  $mlines = @([System.IO.File]::ReadAllLines($markerFile) | ForEach-Object { $_.Trim().TrimStart([char]0xFEFF) } | Where-Object { $_.Length -gt 0 })
+  $mlines = @((Read-Small $markerFile 4096 'Der Status') | ForEach-Object { $_.Trim().TrimStart([char]0xFEFF) } | Where-Object { $_.Length -gt 0 })
   if (-not ($mlines.Count -eq 2 -and $mlines[0] -ceq 'Journalformat 2' -and $mlines[1] -eq $altDir)) { throw 'Der Status ist nicht lesbar oder stammt von einer aelteren Version.' }
   $journal = Join-Path $Work 'Wiederherstellung.txt'
   if (-not (Test-Path -LiteralPath $journal -PathType Leaf)) { throw 'Das Wiederherstellungsjournal fehlt.' }
   Assert-Protected $journal
-  if ((Get-Item -LiteralPath $journal).Length -gt 65536) { throw 'Das Wiederherstellungsjournal ist zu gross.' }
   if (Test-Path -LiteralPath $altDir) { Assert-Protected $altDir }
   $allowed = @($Exe, (Join-Path $target $ManualName))
   $keywords = '^(Bereit$|Journalformat 2$|Geplant |Vorher |Ersetzt )'
-  $lines = [System.IO.File]::ReadAllLines($journal)
+  $lines = Read-Small $journal 65536 'Das Wiederherstellungsjournal'
   if ($lines.Count -lt 2 -or -not $lines[0].StartsWith('IT-Themensammler ') -or -not $lines[0].EndsWith(' - Wiederherstellungsjournal') -or $lines[1] -cne 'Journalformat 2') { throw 'Das Journal ist nicht lesbar.' }
   $i = 2
   while ($i -lt $lines.Count -and -not $lines[$i].StartsWith('Geplant ')) { if ((Rx $lines[$i] $keywords).Success) { throw 'Das Journal ist nicht lesbar.' }; $i++ }
@@ -1668,6 +1684,46 @@ if (-not $noRestart -and -not (Test-OldInstance)) { Start-Process -FilePath $Exe
         }
     }
 
+
+    /// <summary>
+    /// Hintergrundarbeit im Dienst (AD-Abgleich, Aufräumen) und Update: Ab der Entscheidung für ein Update bzw. beim
+    /// Beenden des Dienstes startet keine neue Hintergrundarbeit mehr (Sperre); laufende wird unmittelbar vor dem Start des
+    /// Update-Skripts bzw. vor dem Beenden noch einmal geprüft und abgewartet. Bei einem Fehler wird die Sperre wieder geöffnet.
+    /// </summary>
+    internal static class Hintergrund
+    {
+        private static int _gesperrt, _laufend;
+
+        public static bool Gesperrt { get { return System.Threading.Thread.VolatileRead(ref _gesperrt) == 1; } }
+        public static int Laufend { get { return System.Threading.Thread.VolatileRead(ref _laufend); } }
+
+        /// <summary>Hintergrundarbeit anmelden; false = gesperrt (Update bzw. Beenden), dann nicht starten.</summary>
+        public static bool Beginnen()
+        {
+            if (Gesperrt) return false;
+            System.Threading.Interlocked.Increment(ref _laufend);
+            if (!Gesperrt) return true;
+            System.Threading.Interlocked.Decrement(ref _laufend); // zwischen Prüfung und Anmeldung gesperrt
+            return false;
+        }
+
+        public static void Fertig() { System.Threading.Interlocked.Decrement(ref _laufend); }
+        public static void Sperren() { System.Threading.Interlocked.Exchange(ref _gesperrt, 1); }
+        public static void Oeffnen() { System.Threading.Interlocked.Exchange(ref _gesperrt, 0); }
+
+        /// <summary>Warten, bis keine Hintergrundarbeit mehr läuft (true) oder die Zeit abgelaufen ist (false).</summary>
+        public static bool Warten(TimeSpan max)
+        {
+            DateTime ende = DateTime.UtcNow + max;
+            while (Laufend > 0)
+            {
+                if (DateTime.UtcNow > ende) return false;
+                System.Threading.Thread.Sleep(200);
+            }
+            return true;
+        }
+    }
+
     /// <summary>
     /// Gemeinsamer Stand der Update-Prüfung von Dienst und Verwaltungsfenster (in einstellungen.json):
     /// automatisch etwa 15 Sekunden nach jedem Start (ohne Sperre), danach alle 6 Stunden, wenn die letzte Prüfung
@@ -1683,7 +1739,6 @@ if (-not $noRestart -and -not (Test-OldInstance)) { Start-Process -FilePath $Exe
         private static DateTime _naechsterVersuch = DateTime.MinValue;
         /// <summary>Vom Dienst gestartetes Update: das Ergebnis meldet der Dienst nach dem Neustart.</summary>
         private static string Marker { get { return Path.Combine(UpdateCheck.Folder, "Dienst-Update.txt"); } }
-        private static string OldMarker { get { return Path.Combine(UpdateCheck.OldFolder, "Dienst-Update.txt"); } }
         /// <summary>Seit wann eine neue Version nur wegen Betrieb in der Weboberfläche wartet (höchstens 24 Stunden).</summary>
         private static DateTime _wartetSeit = DateTime.MinValue;
 
@@ -1834,6 +1889,15 @@ if (-not $noRestart -and -not (Test-OldInstance)) { Start-Process -FilePath $Exe
                     System.Threading.Interlocked.Exchange(ref _installiert, 0);
                     return;
                 }
+                // ab hier keine neue Hintergrundarbeit; laufende abwarten (höchstens 10 Minuten), sonst später erneut versuchen
+                Hintergrund.Sperren();
+                if (!Hintergrund.Warten(TimeSpan.FromMinutes(10)))
+                {
+                    Hintergrund.Oeffnen();
+                    System.Threading.Interlocked.Exchange(ref _installiert, 0);
+                    Speicher.Protokoll("Automatisches Update wartet: Im Dienst läuft noch ein Abgleich oder eine Aufräumarbeit.");
+                    return;
+                }
                 Speicher.Protokoll("Automatisches Update auf Version " + info.Version + " wird installiert (der Dienst startet danach neu)");
                 UpdateCheck.FolderAnlegen();
                 File.WriteAllText(Marker, info.Version);
@@ -1844,6 +1908,7 @@ if (-not $noRestart -and -not (Test-OldInstance)) { Start-Process -FilePath $Exe
             catch (Exception ex)
             {
                 _naechsterVersuch = DateTime.UtcNow.AddHours(1);
+                Hintergrund.Oeffnen();
                 System.Threading.Interlocked.Exchange(ref _installiert, 0);
                 try { File.Delete(Marker); } catch { }
                 var inner = ex is AggregateException && ex.InnerException != null ? ex.InnerException : ex;
@@ -1882,6 +1947,7 @@ if (-not $noRestart -and -not (Test-OldInstance)) { Start-Process -FilePath $Exe
             {
                 _naechsterVersuch = DateTime.UtcNow.AddHours(1);
                 UpdateCheck.Freigeben();
+                Hintergrund.Oeffnen(); // das Skript ist ohne Update beendet: Abgleich und Aufräumen wieder erlauben
                 System.Threading.Interlocked.Exchange(ref _installiert, 0);
             }
         }
@@ -1891,10 +1957,8 @@ if (-not $noRestart -and -not (Test-OldInstance)) { Start-Process -FilePath $Exe
         {
             try
             {
-                bool neu = File.Exists(Marker), alt = File.Exists(OldMarker);
-                if (!neu && !alt) return;
-                if (neu) File.Delete(Marker);
-                if (alt) File.Delete(OldMarker);
+                if (!File.Exists(Marker)) return;
+                File.Delete(Marker);
                 string result = UpdateCheck.LastResult();
                 if (result == null) return;
                 string version;

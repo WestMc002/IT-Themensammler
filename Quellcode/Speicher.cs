@@ -22,6 +22,43 @@ namespace ITThemensammler
     /// Eine Zeitüberschreitung gilt als „nicht eindeutig prüfbar“: IsMatch und Match liefern „passt nicht“ (Ablehnung),
     /// Replace und Split werfen InvalidDataException (der Vorgang bricht ab).
     /// </summary>
+    /// <summary>
+    /// Begrenztes Lesen: Datei einmal öffnen und die Grenze beim Lesen aus demselben Stream durchsetzen (höchstens
+    /// max + 1 Bytes). Nicht erst die Größe prüfen und dann erneut öffnen – dazwischen könnte die Datei wachsen.
+    /// </summary>
+    internal static class SafeIo
+    {
+        public static byte[] ReadBytes(string pfad, long max, FileShare teilen = FileShare.Read)
+        {
+            using (var fs = new FileStream(pfad, FileMode.Open, FileAccess.Read, teilen))
+            {
+                var ms = new MemoryStream();
+                var puffer = new byte[81920];
+                int n;
+                while ((n = fs.Read(puffer, 0, (int)Math.Min(puffer.Length, max + 1 - ms.Length))) > 0)
+                {
+                    ms.Write(puffer, 0, n);
+                    if (ms.Length > max) throw new InvalidDataException("Die Datei ist zu groß: " + Path.GetFileName(pfad));
+                }
+                return ms.ToArray();
+            }
+        }
+
+        public static string ReadText(string pfad, long max, FileShare teilen = FileShare.Read)
+        {
+            byte[] b = ReadBytes(pfad, max, teilen);
+            using (var r = new StreamReader(new MemoryStream(b), Encoding.UTF8, true)) return r.ReadToEnd();
+        }
+
+        public static string[] ReadLines(string pfad, long max)
+        {
+            string text = ReadText(pfad, max);
+            if (text.EndsWith("\n", StringComparison.Ordinal)) text = text.Substring(0, text.Length - 1);
+            if (text.Length == 0) return new string[0];
+            return text.Replace("\r\n", "\n").Split('\n');
+        }
+    }
+
     internal static class Rx
     {
         public static readonly TimeSpan Limit = TimeSpan.FromMilliseconds(250);
@@ -362,7 +399,7 @@ namespace ITThemensammler
         private static readonly HashSet<string> Geprueft = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>Rechte des Datenordners: nur SYSTEM und Administratoren, Vererbung von oben aus.</summary>
-        private static DirectorySecurity Schutz()
+        internal static DirectorySecurity Schutz()
         {
             var sec = new DirectorySecurity();
             sec.SetAccessRuleProtection(true, false);
@@ -416,7 +453,7 @@ namespace ITThemensammler
             if (stand == DateTime.MinValue)
                 d = new DatenDatei();
             else
-                d = Json().Deserialize<DatenDatei>(TextLesen(DatenPfad)) ?? new DatenDatei();
+                d = Json().Deserialize<DatenDatei>(TextLesen(DatenPfad, MaxDaten)) ?? new DatenDatei();
             d.Vervollstaendigen();
             _daten = d;
             _datenStand = stand;
@@ -458,8 +495,10 @@ namespace ITThemensammler
         public static int Importieren(string datei)
         {
             // Die Datei kann von außen kommen: erst vollständig lesen und prüfen, dann ersetzen
-            if (new FileInfo(datei).Length > 64L * 1024 * 1024) throw new InvalidDataException("Die Datei ist zu groß (höchstens 64 MB).");
-            var neu = Json().Deserialize<DatenDatei>(TextLesen(datei));
+            string text;
+            try { text = TextLesen(datei, MaxDaten); }
+            catch (InvalidDataException) { throw new InvalidDataException("Die Datei ist zu groß (höchstens 64 MB)."); }
+            var neu = Json().Deserialize<DatenDatei>(text);
             if (neu == null || (neu.anfragen == null && neu.stammdaten == null))
                 throw new InvalidDataException("Die Datei enthält keine Themen und keine Stammdaten.");
             neu.Vervollstaendigen();
@@ -543,7 +582,7 @@ namespace ITThemensammler
             if (stand == DateTime.MinValue)
                 e = new Einstellungen();
             else
-                e = Json().Deserialize<Einstellungen>(TextLesen(EinstellungenPfad)) ?? new Einstellungen();
+                e = Json().Deserialize<Einstellungen>(TextLesen(EinstellungenPfad, MaxEinstellungen)) ?? new Einstellungen();
             e.Vervollstaendigen();
             _einst = e;
             _einstStand = stand;
@@ -642,15 +681,16 @@ namespace ITThemensammler
             catch { return DateTime.MinValue; }
         }
 
-        private static string TextLesen(string pfad)
+        /// <summary>Grenzen für eigene Dateien und Importe (begrenzt beim Lesen, siehe SafeIo).</summary>
+        internal const long MaxDaten = 64L * 1024 * 1024, MaxEinstellungen = 4L * 1024 * 1024;
+
+        private static string TextLesen(string pfad, long max)
         {
             for (int i = 1; ; i++)
             {
                 try
                 {
-                    using (var fs = new FileStream(pfad, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                    using (var r = new StreamReader(fs, Encoding.UTF8, true))
-                        return r.ReadToEnd();
+                    return SafeIo.ReadText(pfad, max, FileShare.ReadWrite | FileShare.Delete);
                 }
                 catch (IOException)
                 {

@@ -51,7 +51,10 @@ namespace ITThemensammler
 
         public static bool RunScreenshots(string outDir)
         {
-            string temp = Path.Combine(Path.GetTempPath(), AppInfo.Name + " Screenshots");
+            // eigener, neu angelegter Ordner unter ProgramData (nur SYSTEM und Administratoren): Die Aufnahmen laufen mit
+            // Administratorrechten, im Temp-Ordner des Benutzers wird deshalb nichts angelegt oder gelöscht
+            string temp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                AppInfo.Name + "-Screenshots-" + Guid.NewGuid().ToString("N"));
             WebServer server = null;
             string fehlerWeb = null;
             try
@@ -59,7 +62,7 @@ namespace ITThemensammler
                 Active = true;
                 Directory.CreateDirectory(outDir);
                 try { File.Delete(Path.Combine(outDir, "Fehler.txt")); } catch { }
-                try { if (Directory.Exists(temp)) Directory.Delete(temp, true); } catch { }
+                Directory.CreateDirectory(temp, Speicher.Schutz());
                 string daten = Path.Combine(temp, "Daten");
                 Directory.CreateDirectory(daten);
 
@@ -103,7 +106,7 @@ namespace ITThemensammler
                             }
                             catch (Exception ex)
                             {
-                                fehlerWeb = "Weboberfläche: " + ex.Message;
+                                if (fehlerWeb == null) fehlerWeb = "Weboberfläche: " + ex.Message;
                             }
                         }
 
@@ -245,12 +248,14 @@ namespace ITThemensammler
         private static void Web(string browser, string temp, string url, string datei, int breite, int hoehe)
         {
             try { File.Delete(datei); } catch { }
+            // --do-not-de-elevate: Edge und Chrome starten sich mit Administratorrechten sonst ohne diese neu und dürfen
+            // dann weder das Profil noch das Bild im geschützten Arbeitsordner anlegen
             // je Aufnahme ein eigenes Profil: Bei einem gemeinsamen Profil übergibt Edge die Aufnahme sonst an den noch
             // laufenden Vorgänger und beendet sich sofort, das Bild entsteht dann erst später (oder gar nicht)
             string profil = Path.Combine(temp, "Browser-" + Path.GetFileNameWithoutExtension(datei));
             var args = string.Join(" ", new[]
             {
-                "--headless", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
+                "--headless", "--do-not-de-elevate", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
                 "--disable-extensions", "--disable-sync", "--lang=de", "--force-device-scale-factor=1",
                 "--virtual-time-budget=8000",
                 "--window-size=" + breite.ToString(CultureInfo.InvariantCulture) + "," + hoehe.ToString(CultureInfo.InvariantCulture),

@@ -43,8 +43,10 @@ namespace ITThemensammler
         public static Ergebnis Importieren(string datei)
         {
             Dictionary<int, Dictionary<string, Zelle>> anfragen, daten;
-            if (new FileInfo(datei).Length > MaxGroesse) throw new InvalidDataException("Die Excel-Datei ist zu groß (höchstens 64 MB).");
+            // einmal öffnen: Größe über denselben Zugriff prüfen, das Archiv liest danach aus diesem Stream
             using (var fs = new FileStream(datei, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+            if (fs.Length > MaxGroesse) throw new InvalidDataException("Die Excel-Datei ist zu groß (höchstens 64 MB).");
             using (var zip = new ZipArchive(fs, ZipArchiveMode.Read))
             {
                 var texte = GemeinsameTexte(zip);
@@ -55,6 +57,7 @@ namespace ITThemensammler
                 blaetter.TryGetValue("Daten", out pfadDaten);
                 anfragen = Blatt(zip, pfadAnfragen, texte);
                 daten = pfadDaten == null ? new Dictionary<int, Dictionary<string, Zelle>>() : Blatt(zip, pfadDaten, texte);
+            }
             }
 
             var erg = new Ergebnis();
