@@ -66,7 +66,7 @@ namespace ITThemensammler
         public static string Abgleichen(string anlass)
         {
             // während ein Update vorbereitet wird bzw. der Dienst beendet wird, keinen Abgleich mehr beginnen
-            if (!Hintergrund.Beginnen()) throw new InvalidOperationException("Gerade wird ein Update installiert. Der Abgleich ist danach wieder möglich.");
+            if (!Hintergrund.Beginnen()) throw new InvalidOperationException(Texte.Get(TextId.AdBusyUpdate));
             try
             {
                 return AbgleichenAngemeldet(anlass);
@@ -79,17 +79,17 @@ namespace ITThemensammler
 
         private static string AbgleichenAngemeldet(string anlass)
         {
-            if (Interlocked.Exchange(ref _laeuft, 1) == 1) throw new InvalidOperationException("Der Abgleich läuft gerade.");
+            if (Interlocked.Exchange(ref _laeuft, 1) == 1) throw new InvalidOperationException(Texte.Get(TextId.AdRunning));
             try
             {
                 var e = Speicher.EinstellungenLesen();
-                if (e.adOus.Count == 0) throw new InvalidOperationException("Bitte zuerst mindestens eine OU auswählen.");
+                if (e.adOus.Count == 0) throw new InvalidOperationException(Texte.Get(TextId.AdSelectOu));
                 List<string> namen;
                 try
                 {
                     namen = BenutzerLesen(e);
                     // Schutz: eine leere Antwort (OU umbenannt, AD nicht erreichbar …) leert die Liste nicht
-                    if (namen.Count == 0) throw new InvalidOperationException("In den gewählten OUs wurden keine aktiven Benutzer gefunden. Die Liste bleibt unverändert.");
+                    if (namen.Count == 0) throw new InvalidOperationException(Texte.Get(TextId.AdNoUsers));
                 }
                 catch (Exception ex)
                 {
@@ -181,7 +181,7 @@ namespace ITThemensammler
             string basis;
             using (var rootDse = new DirectoryEntry("LDAP://RootDSE"))
                 basis = Convert.ToString(rootDse.Properties["defaultNamingContext"].Value, CultureInfo.InvariantCulture);
-            if (string.IsNullOrEmpty(basis)) throw new InvalidOperationException("Keine Domäne gefunden. Ist der Server Mitglied der Domäne?");
+            if (string.IsNullOrEmpty(basis)) throw new InvalidOperationException(Texte.Get(TextId.AdNoDomain));
 
             var dns = new List<string>();
             using (var wurzel = new DirectoryEntry("LDAP://" + basis))

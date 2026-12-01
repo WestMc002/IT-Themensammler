@@ -1,0 +1,723 @@
+// IT-Themensammler – Texte der Oberfläche in Deutsch und Englisch (Verwaltungsfenster, Meldungen, Weboberfläche-Antworten)
+// Copyright (C) 2026 Günther Schoder · https://www.westmc002.de
+// Lizenz: GNU General Public License v3.0 oder später (siehe LICENSE)
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Alle Texte für Benutzer stehen hier, je Text Deutsch und Englisch. Fehlerprotokoll, Protokoll und technische Details
+// ("Details") bleiben deutsch. Die Texte der Weboberfläche selbst stehen in Resources\Web\app.js (TEXTE).
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Threading;
+
+namespace ITThemensammler
+{
+    /// <summary>Sprache der Oberfläche; Auto = nach Windows (Verwaltungsfenster) bzw. nach dem Browser (Weboberfläche).</summary>
+    internal enum Sprache { Auto, DE, EN }
+
+    internal enum TextId
+    {
+        AppDescription,
+        CardService,
+        InstallService,
+        Start,
+        Stop,
+        UpdateService,
+        Remove,
+        TestStart,
+        TestStop,
+        OpenInBrowser,
+        ServiceInstalling,
+        ServiceInstalled,
+        ServiceStarting,
+        ServiceStarted,
+        ServiceStopping,
+        ServiceStopped,
+        ServiceUpdating,
+        ServiceUpdated,
+        ConfirmRemoveService,
+        ServiceRemoving,
+        ServiceRemoved,
+        TestTip,
+        UpdateServiceTip,
+        CardWebServer,
+        Port,
+        PortHint,
+        Language,
+        LanguageHint,
+        LanguageAuto,
+        CardProxy,
+        ProxyOn,
+        ProxyConnector,
+        ProxyHeaderUpn,
+        ProxyHeaderName,
+        ProxyHint,
+        ProxyIpsTip,
+        Save,
+        Cancel,
+        CardAdminAccounts,
+        AddAccount,
+        CardData,
+        OpenDataFolder,
+        ImportData,
+        ImportDataTip,
+        NoAdminYet,
+        ConfirmCloseTest,
+        ServiceRunning,
+        ServiceStoppedState,
+        ServiceStartingState,
+        ServiceStoppingState,
+        TestRunning,
+        ServiceNotInstalled,
+        StateUnknown,
+        TestDetail,
+        InstallDetail,
+        OlderServiceDetail,
+        ServiceDetail,
+        TestStopped,
+        TestStarted,
+        PortInvalid,
+        ProxyPortInvalid,
+        ProxyPortSame,
+        ProxyNoIp,
+        InvalidIp,
+        InvalidHeader,
+        PortInUse,
+        SavedAddress,
+        NoAccountYet,
+        CreatedOn,
+        ChangePassword,
+        DeleteAccount,
+        ConfirmDeleteAccount,
+        AccountDeleted,
+        AccountCreated,
+        PasswordChanged,
+        DataSummary,
+        DataUnreadable,
+        ImportTitle,
+        ImportFilter,
+        ConfirmImportExcel,
+        ConfirmImportJson,
+        ImportedExcel,
+        ImportedExisting,
+        ImportedNew,
+        ImportDateHint,
+        ImportedTopics,
+        ImportFailed,
+        UpdateInstalledMsg,
+        PreviousRestored,
+        UpdateInstalledServiceDown,
+        RestoredServiceDown,
+        NotInstalledServiceDown,
+        UpdateNotInstalled,
+        LastChecked,
+        VersionAvailable,
+        PrereleasesOnly,
+        NoStableRelease,
+        CheckFailed,
+        NotChecked,
+        UpToDate,
+        UpdateAvailableInstalled,
+        PendingClickRestores,
+        NoZip,
+        UpdateButtonTip,
+        ChangesOnReleasePage,
+        ChangesTip,
+        ConfirmUpdateService,
+        ConfirmUpdateWindow,
+        DownloadingVersion,
+        DownloadingPercent,
+        AddAdminAccount,
+        Name,
+        Password,
+        Repeat,
+        PasswordHint,
+        PasswordsDiffer,
+        AccountExists,
+        LanguageChanged,
+        LanguageNextOpen,
+        WindowAlreadyOpen,
+        DataFolderFailed,
+        UnexpectedError,
+        Unknown,
+        FileTooLargeName,
+        RegexTimeout,
+        InvalidTopicId,
+        DataFolderRedirected,
+        FileTooLarge64,
+        FileEmptyData,
+        FileTooManyTopics,
+        FileDuplicateIds,
+        EnterName,
+        NameTooLong,
+        PasswordTooShort,
+        PasswordTooLong,
+        VersionPill,
+        AboutTitle,
+        Developer,
+        BuildDate,
+        ColorScheme,
+        Dark,
+        Light,
+        FollowsWindows,
+        DataLabel,
+        Manual,
+        ManualMissing,
+        Close,
+        Updates,
+        Details,
+        ShowLess,
+        CheckNow,
+        Update,
+        ReleasePage,
+        UpdateTip,
+        CheckingGitHub,
+        CheckAutomatically,
+        UpdateAutomatically,
+        AutoUpdateTip,
+        UpdateNow,
+        Later,
+        NewVersion,
+        InstalledVersion,
+        Ok,
+        Yes,
+        No,
+        Retry,
+        Ignore,
+        NoReleaseText,
+        UpdateFolderRedirected,
+        NotReachable,
+        TooManyRequests,
+        NoConnection,
+        NoResponse,
+        UnreadableResponse,
+        Unsigned,
+        UnreadableSignature,
+        InvalidSignature,
+        ProjectFolderUpdate,
+        PendingUpdate,
+        UpdateAlreadyRunning,
+        ResponseTooLarge,
+        UpdateLargerThanExpected,
+        FileTooLarge,
+        NotElevated,
+        ConfirmRestore,
+        ProjectFolderRestore,
+        CannotRestore,
+        RestoreCancelled,
+        TooLargeToDownload,
+        IncompleteDownload,
+        DamagedDownload,
+        ServiceStillBusy,
+        UpdateCancelled,
+        NoPowerShell,
+        UpdateScriptTooLong,
+        InvalidUpdateValue,
+        FwMissing,
+        FwProxyMissing,
+        FwProxyLeftover,
+        FwDisabled,
+        FwAllPrograms,
+        FwOtherFolder,
+        FwAllProtocols,
+        FwNotTcp,
+        FwPublic,
+        FwEdge,
+        FwInternet,
+        FwProxyNotOnly,
+        FwAllPorts,
+        FwOtherPort,
+        FwMorePorts,
+        FwSaveFixes,
+        FwPublicNetwork,
+        FwOtherProduct,
+        ServiceAlreadyInstalled,
+        CopyProgramFailed,
+        PathHasQuote,
+        ServiceDescription,
+        AdBusyUpdate,
+        AdRunning,
+        AdSelectOu,
+        AdNoUsers,
+        AdNoDomain,
+        ExcelTooLarge,
+        ExcelNoSheet,
+        ExcelPartTooLarge,
+        ExcelNotWorkbook,
+        ExcelSheetMissing,
+        WebRequestRejected,
+        WebAdPasswordInWindows,
+        WebFillRequired,
+        WebSignInAdmin,
+        WebQueryAsNote,
+        WebMax30Ous,
+        WebMax50Exclusions,
+        WebSignInWindows,
+        WebAdFieldInvalid,
+        WebImageTooManyPixels,
+        WebImageTooSmall,
+        WebImageOnlyOwner,
+        WebDateInvalid,
+        WebOldPasswordWrong,
+        WebServerBusy,
+        WebStatusInvalid,
+        WebPreferredDateInvalid,
+        WebDomainSignInOff,
+        WebWindowsSignInImpossible,
+        WebNotAnImage,
+        WebEmailInvalid,
+        WebDeletionPeriodInvalid,
+        WebUserGone,
+        WebLocationGone,
+        WebDateGone,
+        WebProxyPortOnly,
+        WebImageFormatRejected,
+        WebTopicOnlyOwner,
+        WebTopicDeleted,
+        WebUrgentByMail,
+        WebCompletedOnlyAdmin,
+        WebGroupingInvalid,
+        WebNoImageReceived,
+        WebNoCustomerLogo,
+        WebWrongCredentials,
+        WebNotAllowed,
+        WebNotFound,
+        WebInvalidRequest,
+        WebNoImageForTopic,
+        WebTooManyLogins,
+        WebProxyM365,
+        WebInternalError,
+        WebDateInvalidValue,
+        WebAdUnreachable,
+        WebInvalidOu,
+        WebUserExists,
+        WebLocationExists,
+        WebAdGroupNotFound,
+        WebTooManyFailures,
+        WebNotInAdminGroup,
+        WebInputTooLong,
+        WebInvalidList,
+        WebEntryTooLong,
+        WebListTooLong,
+        WebInvalidMapping,
+        WebImageTooLarge10,
+        WebImageTooLarge3,
+        WebInputTooLarge,
+        PortNoPermission,
+        PortAlreadyUsed,
+        PortOr,
+        WebServerStartFailed,
+    }
+
+    internal static class Texte
+    {
+        private struct Eintrag
+        {
+            internal readonly string De, En;
+
+            internal Eintrag(string de, string en)
+            {
+                De = de;
+                En = en;
+            }
+        }
+
+        private static volatile int _sprache = (int)Sprache.DE;
+        /// <summary>Sprache der laufenden Anfrage der Weboberfläche (null = die des Programms).</summary>
+        [ThreadStatic] private static Sprache? _anfrage;
+
+        private static readonly CultureInfo Deutsch = CultureInfo.GetCultureInfo("de-DE");
+        private static readonly CultureInfo Englisch = CultureInfo.GetCultureInfo("en-GB");
+
+        /// <summary>Sprache für Texte in diesem Thread: die der Anfrage, sonst die des Programms (nie Auto).</summary>
+        public static Sprache Aktuell
+        {
+            get { var a = _anfrage; return a.HasValue ? a.Value : (Sprache)_sprache; }
+        }
+
+        /// <summary>Sprache des Programms festlegen (Auto wird nach Windows aufgelöst).</summary>
+        public static void Festlegen(Sprache s)
+        {
+            _sprache = (int)Aufloesen(s);
+        }
+
+        /// <summary>Sprache aus den Einstellungen (einstellungen.json, "sprache"); nicht lesbar = nach Windows.</summary>
+        public static void AusEinstellungen()
+        {
+            Sprache s = Sprache.Auto;
+            try { s = Parse(Speicher.EinstellungenLesen().sprache); }
+            catch { }
+            Festlegen(s);
+        }
+
+        /// <summary>Sprache einer Anfrage der Weboberfläche für diesen Thread setzen (null = zurück zur Sprache des Programms).</summary>
+        public static void FuerAnfrage(Sprache? s)
+        {
+            _anfrage = s.HasValue ? Aufloesen(s.Value) : (Sprache?)null;
+        }
+
+        /// <summary>Auto: Deutsch bei deutscher Windows-Anzeigesprache, sonst Englisch.</summary>
+        public static Sprache Aufloesen(Sprache s)
+        {
+            if (s != Sprache.Auto) return s;
+            string l = "";
+            try { l = Thread.CurrentThread.CurrentUICulture.TwoLetterISOLanguageName; } catch { }
+            return l == "de" ? Sprache.DE : Sprache.EN;
+        }
+
+        /// <summary>Wert aus den Einstellungen: "de", "en", sonst Auto.</summary>
+        public static Sprache Parse(string wert)
+        {
+            switch ((wert ?? "").Trim().ToLowerInvariant())
+            {
+                case "de": return Sprache.DE;
+                case "en": return Sprache.EN;
+                default: return Sprache.Auto;
+            }
+        }
+
+        /// <summary>Wert für die Einstellungen: "de", "en" bzw. "" (Auto).</summary>
+        public static string Kennung(Sprache s)
+        {
+            return s == Sprache.DE ? "de" : s == Sprache.EN ? "en" : "";
+        }
+
+        /// <summary>Name der Sprache in ihrer eigenen Sprache (für die Auswahl).</summary>
+        public static string Name(Sprache s)
+        {
+            return s == Sprache.EN ? "English" : "Deutsch";
+        }
+
+        public static bool IstEnglisch { get { return Aktuell == Sprache.EN; } }
+
+        /// <summary>Datum in der aktuellen Sprache (deutsch 01.12.2026, englisch 1 Dec 2026).</summary>
+        public static string Datum(DateTime d)
+        {
+            return IstEnglisch ? d.ToString("d MMM yyyy", Englisch) : d.ToString("dd.MM.yyyy", Deutsch);
+        }
+
+        public static string Get(TextId id)
+        {
+            var e = Katalog[id];
+            return IstEnglisch ? e.En : e.De;
+        }
+
+        public static string Get(TextId id, params object[] args)
+        {
+            return string.Format(CultureInfo.InvariantCulture, Get(id), args);
+        }
+
+        /// <summary>Immer Deutsch (z. B. für das Protokoll).</summary>
+        public static string German(TextId id)
+        {
+            return Katalog[id].De;
+        }
+
+        /// <summary>Anleitung in der aktuellen Sprache: Liesmich.txt (Deutsch) bzw. Readme.txt; fehlt sie, die andere.</summary>
+        public static string AnleitungPfad(string ordner)
+        {
+            string de = Path.Combine(ordner, AnleitungDeutsch), en = Path.Combine(ordner, AnleitungEnglisch);
+            string erst = IstEnglisch ? en : de, dann = IstEnglisch ? de : en;
+            return File.Exists(erst) || !File.Exists(dann) ? erst : dann;
+        }
+
+        public const string AnleitungDeutsch = "Liesmich.txt";
+        public const string AnleitungEnglisch = "Readme.txt";
+
+        private static readonly Dictionary<TextId, Eintrag> Katalog = new Dictionary<TextId, Eintrag>
+        {
+            { TextId.AppDescription, new Eintrag("Themen der Mitarbeiter für den nächsten Vor-Ort-Termin sammeln", "Collect your staff's IT topics for the next on-site visit") },
+            { TextId.CardService, new Eintrag("Dienst", "Service") },
+            { TextId.InstallService, new Eintrag("Dienst einrichten", "Set up service") },
+            { TextId.Start, new Eintrag("Starten", "Start") },
+            { TextId.Stop, new Eintrag("Beenden", "Stop") },
+            { TextId.UpdateService, new Eintrag("Dienst aktualisieren", "Update service") },
+            { TextId.Remove, new Eintrag("Entfernen", "Remove") },
+            { TextId.TestStart, new Eintrag("Testweise starten", "Test run") },
+            { TextId.TestStop, new Eintrag("Test beenden", "Stop test") },
+            { TextId.OpenInBrowser, new Eintrag("Im Browser öffnen", "Open in browser") },
+            { TextId.ServiceInstalling, new Eintrag("Dienst wird eingerichtet …", "Setting up the service …") },
+            { TextId.ServiceInstalled, new Eintrag("Dienst eingerichtet und gestartet.", "Service set up and started.") },
+            { TextId.ServiceStarting, new Eintrag("Dienst wird gestartet …", "Starting the service …") },
+            { TextId.ServiceStarted, new Eintrag("Dienst gestartet.", "Service started.") },
+            { TextId.ServiceStopping, new Eintrag("Dienst wird beendet …", "Stopping the service …") },
+            { TextId.ServiceStopped, new Eintrag("Dienst beendet.", "Service stopped.") },
+            { TextId.ServiceUpdating, new Eintrag("Dienst wird aktualisiert …", "Updating the service …") },
+            { TextId.ServiceUpdated, new Eintrag("Dienst auf Version {0} aktualisiert.", "Service updated to version {0}.") },
+            { TextId.ConfirmRemoveService, new Eintrag("Der Dienst und die Firewall-Regel werden entfernt. Die Themen, Einstellungen und Admin-Konten im Datenordner bleiben erhalten.\r\n\r\nDienst entfernen?", "The service and the firewall rule will be removed. The topics, settings and admin accounts in the data folder are kept.\r\n\r\nRemove the service?") },
+            { TextId.ServiceRemoving, new Eintrag("Dienst wird entfernt …", "Removing the service …") },
+            { TextId.ServiceRemoved, new Eintrag("Dienst entfernt. Die Daten bleiben erhalten.", "Service removed. The data is kept.") },
+            { TextId.TestTip, new Eintrag("Webserver nur solange dieses Fenster offen ist (ohne Dienst), z. B. zum Ausprobieren", "Web server only while this window is open (without the service), e.g. to try it out") },
+            { TextId.UpdateServiceTip, new Eintrag("Diese Programmversion als Dienst übernehmen", "Use this program version for the service") },
+            { TextId.CardWebServer, new Eintrag("Webserver", "Web server") },
+            { TextId.Port, new Eintrag("Port", "Port") },
+            { TextId.PortHint, new Eintrag("Unter dieser Adresse erreichen die Mitarbeiter die Weboberfläche. Die Firewall-Regel für Domäne und privates Netz wird beim Speichern angepasst.", "Staff reach the web interface at this address. The firewall rule for domain and private networks is updated when you save.") },
+            { TextId.Language, new Eintrag("Sprache", "Language") },
+            { TextId.LanguageHint, new Eintrag("Gilt für dieses Fenster und die Weboberfläche. „Automatisch“ folgt im Fenster der Windows-Anzeigesprache und in der Weboberfläche der Sprache des Browsers.", "Applies to this window and the web interface. “Automatic” follows the Windows display language in this window and the browser language in the web interface.") },
+            { TextId.LanguageAuto, new Eintrag("Automatisch ({0})", "Automatic ({0})") },
+            { TextId.CardProxy, new Eintrag("Zugriff von außen (Microsoft 365)", "External access (Microsoft 365)") },
+            { TextId.ProxyOn, new Eintrag("Über den Entra-Anwendungsproxy erreichbar (Anmeldung mit Microsoft 365)", "Reachable through the Entra application proxy (sign-in with Microsoft 365)") },
+            { TextId.ProxyConnector, new Eintrag("Connector (IP-Adressen)", "Connector (IP addresses)") },
+            { TextId.ProxyHeaderUpn, new Eintrag("Kopfzeile UPN", "UPN header") },
+            { TextId.ProxyHeaderName, new Eintrag("Kopfzeile Name", "Name header") },
+            { TextId.ProxyHint, new Eintrag("Eigener Port nur für den Connector des Anwendungsproxys: Anfragen von anderen Adressen werden abgewiesen, die Firewall-Regel lässt nur die Connector-IPs zu (mehrere mit Komma trennen). Im Anwendungsproxy „Headerbasiert“ als einmaliges Anmelden wählen und die beiden Kopfzeilen mit user.userprincipalname und user.displayname belegen. Einzelheiten in der Liesmich.", "Separate port for the application proxy connector only: requests from other addresses are rejected, and the firewall rule only allows the connector IPs (separate several with commas). In the application proxy, choose “Header-based” single sign-on and map the two headers to user.userprincipalname and user.displayname. Details in the readme.") },
+            { TextId.ProxyIpsTip, new Eintrag("Interne IP-Adresse(n) des Servers bzw. der Server mit dem Microsoft Entra Private Network Connector", "Internal IP address(es) of the server(s) running the Microsoft Entra private network connector") },
+            { TextId.Save, new Eintrag("Speichern", "Save") },
+            { TextId.Cancel, new Eintrag("Abbrechen", "Cancel") },
+            { TextId.CardAdminAccounts, new Eintrag("Admin-Konten", "Admin accounts") },
+            { TextId.AddAccount, new Eintrag("Konto hinzufügen", "Add account") },
+            { TextId.CardData, new Eintrag("Daten", "Data") },
+            { TextId.OpenDataFolder, new Eintrag("Datenordner öffnen", "Open data folder") },
+            { TextId.ImportData, new Eintrag("Daten übernehmen …", "Import data …") },
+            { TextId.ImportDataTip, new Eintrag("Themen und Stammdaten aus der bisherigen Excel-Liste (.xlsm) oder aus einer daten.json übernehmen", "Import topics and master data from the previous Excel list (.xlsm) or from a daten.json file") },
+            { TextId.NoAdminYet, new Eintrag("Noch kein Admin-Konto angelegt – bitte zuerst unter „Admin-Konten“ ein Konto hinzufügen.", "No admin account yet – please add one under “Admin accounts” first.") },
+            { TextId.ConfirmCloseTest, new Eintrag("Der Webserver läuft testweise und wird mit dem Fenster beendet.\r\n\r\nTrotzdem schließen?", "The web server is running as a test and stops when this window closes.\r\n\r\nClose anyway?") },
+            { TextId.ServiceRunning, new Eintrag("Dienst läuft", "Service running") },
+            { TextId.ServiceStoppedState, new Eintrag("Dienst ist beendet", "Service stopped") },
+            { TextId.ServiceStartingState, new Eintrag("Dienst startet …", "Service starting …") },
+            { TextId.ServiceStoppingState, new Eintrag("Dienst wird beendet …", "Service stopping …") },
+            { TextId.TestRunning, new Eintrag("Läuft testweise (ohne Dienst)", "Test run (without service)") },
+            { TextId.ServiceNotInstalled, new Eintrag("Dienst ist nicht eingerichtet", "Service not set up") },
+            { TextId.StateUnknown, new Eintrag("Zustand unbekannt", "State unknown") },
+            { TextId.TestDetail, new Eintrag("Der Webserver läuft nur, solange dieses Fenster offen ist.", "The web server only runs while this window is open.") },
+            { TextId.InstallDetail, new Eintrag("Zum dauerhaften Betrieb den Dienst einrichten: Er startet mit Windows, auch ohne angemeldeten Benutzer.", "Set up the service for continuous operation: it starts with Windows, even when no one is signed in.") },
+            { TextId.OlderServiceDetail, new Eintrag("Eingerichtet ist Version {0} – dieses Fenster hat Version {1}.", "Version {0} is set up – this window is version {1}.") },
+            { TextId.ServiceDetail, new Eintrag("Startet automatisch mit Windows · Version {0} · {1}", "Starts automatically with Windows · version {0} · {1}") },
+            { TextId.TestStopped, new Eintrag("Testbetrieb beendet.", "Test run stopped.") },
+            { TextId.TestStarted, new Eintrag("Webserver läuft testweise: {0}", "Web server test run: {0}") },
+            { TextId.PortInvalid, new Eintrag("Bitte einen Port zwischen 1 und 65535 eingeben.", "Please enter a port between 1 and 65535.") },
+            { TextId.ProxyPortInvalid, new Eintrag("Bitte für den Anwendungsproxy einen Port zwischen 1 und 65535 eingeben.", "Please enter a port between 1 and 65535 for the application proxy.") },
+            { TextId.ProxyPortSame, new Eintrag("Der Anwendungsproxy braucht einen eigenen Port (nicht {0}).", "The application proxy needs its own port (not {0}).") },
+            { TextId.ProxyNoIp, new Eintrag("Bitte die IP-Adresse des Connectors eintragen.", "Please enter the IP address of the connector.") },
+            { TextId.InvalidIp, new Eintrag("„{0}“ ist keine gültige IP-Adresse.", "“{0}” is not a valid IP address.") },
+            { TextId.InvalidHeader, new Eintrag("Ungültiger Name einer Kopfzeile: „{0}“ (nur Buchstaben, Ziffern und Bindestrich).", "Invalid header name: “{0}” (letters, digits and hyphens only).") },
+            { TextId.PortInUse, new Eintrag("Port {0} ist belegt.", "Port {0} is in use.") },
+            { TextId.SavedAddress, new Eintrag("Gespeichert. Weboberfläche: {0}", "Saved. Web interface: {0}") },
+            { TextId.NoAccountYet, new Eintrag("Noch kein Konto. Admins melden sich in der Weboberfläche oben rechts mit „Anmelden“ an und können dann Themen bearbeiten, erledigen und löschen, Stammdaten pflegen und das Kundenlogo austauschen.", "No account yet. Admins sign in at the top right of the web interface with “Sign in” and can then edit, complete and delete topics, maintain the master data and change the customer logo.") },
+            { TextId.CreatedOn, new Eintrag("angelegt am {0}", "created {0}") },
+            { TextId.ChangePassword, new Eintrag("Kennwort ändern", "Change password") },
+            { TextId.DeleteAccount, new Eintrag("Konto löschen", "Delete account") },
+            { TextId.ConfirmDeleteAccount, new Eintrag("Angemeldete Sitzungen dieses Kontos enden sofort.\r\n\r\nKonto „{0}“ löschen?", "Signed-in sessions of this account end immediately.\r\n\r\nDelete account “{0}”?") },
+            { TextId.AccountDeleted, new Eintrag("Konto „{0}“ gelöscht.", "Account “{0}” deleted.") },
+            { TextId.AccountCreated, new Eintrag("Konto „{0}“ angelegt.", "Account “{0}” created.") },
+            { TextId.PasswordChanged, new Eintrag("Kennwort für „{0}“ geändert. Angemeldete Sitzungen dieses Kontos enden.", "Password for “{0}” changed. Signed-in sessions of this account end.") },
+            { TextId.DataSummary, new Eintrag("{0} offene und {1} erledigte Themen · {2} Standorte · {3} Termine", "{0} open and {1} completed topics · {2} locations · {3} dates") },
+            { TextId.DataUnreadable, new Eintrag("daten.json konnte nicht gelesen werden: {0}", "daten.json could not be read: {0}") },
+            { TextId.ImportTitle, new Eintrag("Daten übernehmen", "Import data") },
+            { TextId.ImportFilter, new Eintrag("Excel-Liste oder Daten (*.xlsx;*.xlsm;*.json)|*.xlsx;*.xlsm;*.json|Excel-Liste (*.xlsx;*.xlsm)|*.xlsx;*.xlsm|Daten aus dem Entwurf (*.json)|*.json|Alle Dateien (*.*)|*.*", "Excel list or data (*.xlsx;*.xlsm;*.json)|*.xlsx;*.xlsm;*.json|Excel list (*.xlsx;*.xlsm)|*.xlsx;*.xlsm|Data from the draft (*.json)|*.json|All files (*.*)|*.*") },
+            { TextId.ConfirmImportExcel, new Eintrag("Themen und Stammdaten aus der Excel-Liste „{0}“ werden hinzugefügt. Themen, die es schon gibt, werden übersprungen. Der bisherige Stand wird vorher im Ordner Backup gesichert.\r\n\r\nJetzt übernehmen?", "Topics and master data from the Excel list “{0}” will be added. Topics that already exist are skipped. The current data is backed up to the Backup folder first.\r\n\r\nImport now?") },
+            { TextId.ConfirmImportJson, new Eintrag("Die Themen und Stammdaten aus „{0}“ ersetzen den bisherigen Stand. Er wird vorher im Ordner Backup gesichert.\r\n\r\nJetzt übernehmen?", "The topics and master data from “{0}” replace the current data. It is backed up to the Backup folder first.\r\n\r\nImport now?") },
+            { TextId.ImportedExcel, new Eintrag("{0} Themen übernommen", "{0} topics imported") },
+            { TextId.ImportedExisting, new Eintrag(", {0} waren schon vorhanden", ", {0} already existed") },
+            { TextId.ImportedNew, new Eintrag(" · neu: {0} Standorte, {1} Benutzer, {2} Termine.", " · new: {0} locations, {1} users, {2} dates.") },
+            { TextId.ImportDateHint, new Eintrag("Hinweis: Bei {0} von {1} erledigten Themen stand in der Excel-Liste kein festes Erledigt-Datum, sondern die Formel HEUTE(). Dort wurde ersatzweise der Wunschtermin als Erledigt-Datum eingetragen.", "Note: for {0} of {1} completed topics, the Excel list had no fixed completion date but the formula TODAY(). The preferred date was used as the completion date instead.") },
+            { TextId.ImportedTopics, new Eintrag("{0} Themen übernommen.", "{0} topics imported.") },
+            { TextId.ImportFailed, new Eintrag("Übernehmen fehlgeschlagen: {0}", "Import failed: {0}") },
+            { TextId.UpdateInstalledMsg, new Eintrag("Update auf Version {0} installiert.", "Update to version {0} installed.") },
+            { TextId.PreviousRestored, new Eintrag("Vorherige Version wiederhergestellt.", "Previous version restored.") },
+            { TextId.UpdateInstalledServiceDown, new Eintrag("Update auf Version {0} installiert, aber der Dienst läuft nicht. Bitte den Dienst starten; Einzelheiten stehen im Fehlerprotokoll.", "Update to version {0} installed, but the service is not running. Please start the service; details are in the error log.") },
+            { TextId.RestoredServiceDown, new Eintrag("Vorherige Version wiederhergestellt, aber der Dienst läuft nicht. Bitte den Dienst starten; Einzelheiten stehen im Fehlerprotokoll.", "Previous version restored, but the service is not running. Please start the service; details are in the error log.") },
+            { TextId.NotInstalledServiceDown, new Eintrag("Update nicht installiert, und der Dienst läuft nicht. Bitte den Dienst starten; Einzelheiten stehen im Fehlerprotokoll.", "Update not installed, and the service is not running. Please start the service; details are in the error log.") },
+            { TextId.UpdateNotInstalled, new Eintrag("Update nicht installiert – die bisherige Version läuft weiter. Einzelheiten stehen im Fehlerprotokoll.", "Update not installed – the current version keeps running. Details are in the error log.") },
+            { TextId.LastChecked, new Eintrag("Zuletzt geprüft {0}", "Last checked {0}") },
+            { TextId.VersionAvailable, new Eintrag("Version {0} verfügbar", "Version {0} available") },
+            { TextId.PrereleasesOnly, new Eintrag("Nur Vorabversionen", "Pre-releases only") },
+            { TextId.NoStableRelease, new Eintrag("Noch keine fertige Version.", "No stable release yet.") },
+            { TextId.CheckFailed, new Eintrag("Prüfung nicht möglich", "Check not possible") },
+            { TextId.NotChecked, new Eintrag("Noch nicht geprüft", "Not checked yet") },
+            { TextId.UpToDate, new Eintrag("Aktuell", "Up to date") },
+            { TextId.UpdateAvailableInstalled, new Eintrag("Neue Version {0} verfügbar – installiert ist {1}.", "New version {0} available – installed is {1}.") },
+            { TextId.PendingClickRestores, new Eintrag("{0} Ein Klick stellt die vorherige Version wieder her.", "{0} Click to restore the previous version.") },
+            { TextId.NoZip, new Eintrag("Im Release ist keine passende ZIP-Datei.", "The release does not contain a matching ZIP file.") },
+            { TextId.UpdateButtonTip, new Eintrag("ZIP herunterladen, Verwaltungsfenster und Dienst kurz beenden, Programm und Liesmich ersetzen, alles neu starten.\r\nThemen, Einstellungen und Konten bleiben erhalten.", "Download the ZIP, briefly stop the admin window and the service, replace the program and readme, restart everything.\r\nTopics, settings and accounts are kept.") },
+            { TextId.ChangesOnReleasePage, new Eintrag("Die Änderungen stehen auf der Release-Seite.", "The changes are listed on the release page.") },
+            { TextId.ChangesTip, new Eintrag("Änderungen:\r\n{0}", "Changes:\r\n{0}") },
+            { TextId.ConfirmUpdateService, new Eintrag("{0} wird auf Version {1} aktualisiert. Dazu werden das Verwaltungsfenster und der Dienst kurz beendet – die Weboberfläche ist für einige Sekunden nicht erreichbar. Themen, Einstellungen und Konten bleiben erhalten.\r\n\r\nJetzt aktualisieren?", "{0} will be updated to version {1}. The admin window and the service stop briefly – the web interface is unavailable for a few seconds. Topics, settings and accounts are kept.\r\n\r\nUpdate now?") },
+            { TextId.ConfirmUpdateWindow, new Eintrag("{0} wird auf Version {1} aktualisiert. Dazu wird das Verwaltungsfenster kurz beendet. Themen, Einstellungen und Konten bleiben erhalten.\r\n\r\nJetzt aktualisieren?", "{0} will be updated to version {1}. The admin window closes briefly. Topics, settings and accounts are kept.\r\n\r\nUpdate now?") },
+            { TextId.DownloadingVersion, new Eintrag("Lade Version {0} …", "Downloading version {0} …") },
+            { TextId.DownloadingPercent, new Eintrag("Lade Version {0} … {1} %", "Downloading version {0} … {1} %") },
+            { TextId.AddAdminAccount, new Eintrag("Admin-Konto hinzufügen", "Add admin account") },
+            { TextId.Name, new Eintrag("Name", "Name") },
+            { TextId.Password, new Eintrag("Kennwort", "Password") },
+            { TextId.Repeat, new Eintrag("Wiederholen", "Repeat") },
+            { TextId.PasswordHint, new Eintrag("Mindestens 8 Zeichen. Gespeichert wird nur ein Prüfwert, nicht das Kennwort.", "At least 8 characters. Only a hash is stored, not the password.") },
+            { TextId.PasswordsDiffer, new Eintrag("Die Kennwörter stimmen nicht überein.", "The passwords do not match.") },
+            { TextId.AccountExists, new Eintrag("Ein Konto mit diesem Namen gibt es schon.", "An account with this name already exists.") },
+            { TextId.LanguageChanged, new Eintrag("Gespeichert. Die Weboberfläche zeigt die neue Sprache beim nächsten Laden der Seite.", "Saved. The web interface shows the new language the next time the page loads.") },
+            { TextId.LanguageNextOpen, new Eintrag("Gespeichert. Das Verwaltungsfenster wechselt die Sprache beim nächsten Öffnen, die Weboberfläche beim nächsten Laden der Seite.", "Saved. The admin window switches language the next time it opens, the web interface the next time the page loads.") },
+            { TextId.WindowAlreadyOpen, new Eintrag("Das Verwaltungsfenster ist bereits geöffnet.", "The admin window is already open.") },
+            { TextId.DataFolderFailed, new Eintrag("Der Datenordner konnte nicht angelegt werden:\r\n{0}\r\n\r\n{1}\r\n\r\nBitte das Programm als Administrator starten.", "The data folder could not be created:\r\n{0}\r\n\r\n{1}\r\n\r\nPlease run the program as administrator.") },
+            { TextId.UnexpectedError, new Eintrag("Unerwarteter Fehler: {0}\r\n\r\nEinzelheiten stehen in\r\n{1}", "Unexpected error: {0}\r\n\r\nDetails are in\r\n{1}") },
+            { TextId.Unknown, new Eintrag("unbekannt", "unknown") },
+            { TextId.FileTooLargeName, new Eintrag("Die Datei ist zu groß: {0}", "The file is too large: {0}") },
+            { TextId.RegexTimeout, new Eintrag("Nicht eindeutig prüfbar (Zeitlimit der Mustersuche).", "Cannot be checked reliably (pattern search time limit).") },
+            { TextId.InvalidTopicId, new Eintrag("Ungültige Themen-ID.", "Invalid topic ID.") },
+            { TextId.DataFolderRedirected, new Eintrag("Der Datenordner ist umgeleitet (Verknüpfung): {0}", "The data folder is redirected (link): {0}") },
+            { TextId.FileTooLarge64, new Eintrag("Die Datei ist zu groß (höchstens 64 MB).", "The file is too large (64 MB at most).") },
+            { TextId.FileEmptyData, new Eintrag("Die Datei enthält keine Themen und keine Stammdaten.", "The file contains no topics and no master data.") },
+            { TextId.FileTooManyTopics, new Eintrag("Die Datei enthält zu viele Themen.", "The file contains too many topics.") },
+            { TextId.FileDuplicateIds, new Eintrag("Die Datei enthält doppelte Themen-IDs und wird nicht übernommen.", "The file contains duplicate topic IDs and is not imported.") },
+            { TextId.EnterName, new Eintrag("Bitte einen Namen eingeben.", "Please enter a name.") },
+            { TextId.NameTooLong, new Eintrag("Der Name ist zu lang (höchstens 50 Zeichen).", "The name is too long (50 characters at most).") },
+            { TextId.PasswordTooShort, new Eintrag("Das Kennwort muss mindestens 8 Zeichen lang sein.", "The password must be at least 8 characters long.") },
+            { TextId.PasswordTooLong, new Eintrag("Das Kennwort ist zu lang.", "The password is too long.") },
+            { TextId.VersionPill, new Eintrag("Version {0}", "Version {0}") },
+            { TextId.AboutTitle, new Eintrag("Info über {0}", "About {0}") },
+            { TextId.Developer, new Eintrag("Entwickler", "Developer") },
+            { TextId.BuildDate, new Eintrag("Erstellt", "Built") },
+            { TextId.ColorScheme, new Eintrag("Farbschema", "Color scheme") },
+            { TextId.Dark, new Eintrag("dunkel", "dark") },
+            { TextId.Light, new Eintrag("hell", "light") },
+            { TextId.FollowsWindows, new Eintrag(" (folgt Windows)", " (follows Windows)") },
+            { TextId.DataLabel, new Eintrag("Daten", "Data") },
+            { TextId.Manual, new Eintrag("Anleitung", "Manual") },
+            { TextId.ManualMissing, new Eintrag("{0} wurde im Programmordner nicht gefunden.", "{0} was not found in the program folder.") },
+            { TextId.Close, new Eintrag("Schließen", "Close") },
+            { TextId.Updates, new Eintrag("Updates", "Updates") },
+            { TextId.Details, new Eintrag("Details", "Details") },
+            { TextId.ShowLess, new Eintrag("Weniger", "Less") },
+            { TextId.CheckNow, new Eintrag("Jetzt prüfen", "Check now") },
+            { TextId.Update, new Eintrag("Aktualisieren", "Update") },
+            { TextId.ReleasePage, new Eintrag("Release-Seite", "Release page") },
+            { TextId.UpdateTip, new Eintrag("Verwaltungsfenster beenden, Programm und Dienst auf die neue Version aktualisieren und neu starten", "Close the admin window, update the program and service to the new version and restart") },
+            { TextId.CheckingGitHub, new Eintrag("Prüfe auf GitHub …", "Checking GitHub …") },
+            { TextId.CheckAutomatically, new Eintrag("Automatisch prüfen", "Check automatically") },
+            { TextId.UpdateAutomatically, new Eintrag("Automatisch aktualisieren", "Update automatically") },
+            { TextId.AutoUpdateTip, new Eintrag("Eine neue Version ohne Rückfrage installieren, sobald {0} nicht beschäftigt ist. Der Dienst wird dabei kurz beendet und startet danach von selbst neu.", "Install a new version without asking as soon as {0} is idle. The service stops briefly and then restarts on its own.") },
+            { TextId.UpdateNow, new Eintrag("Jetzt aktualisieren", "Update now") },
+            { TextId.Later, new Eintrag("Später", "Later") },
+            { TextId.NewVersion, new Eintrag("Neue Version {0}", "New version {0}") },
+            { TextId.InstalledVersion, new Eintrag("Installiert ist {0}", "Installed: {0}") },
+            { TextId.Ok, new Eintrag("OK", "OK") },
+            { TextId.Yes, new Eintrag("Ja", "Yes") },
+            { TextId.No, new Eintrag("Nein", "No") },
+            { TextId.Retry, new Eintrag("Wiederholen", "Retry") },
+            { TextId.Ignore, new Eintrag("Ignorieren", "Ignore") },
+            { TextId.NoReleaseText, new Eintrag("Auf GitHub ist noch keine fertige Version veröffentlicht.", "No stable version has been published on GitHub yet.") },
+            { TextId.UpdateFolderRedirected, new Eintrag("Der Update-Ordner ist umgeleitet: {0}", "The update folder is redirected: {0}") },
+            { TextId.NotReachable, new Eintrag("Nicht erreichbar.", "Not reachable.") },
+            { TextId.TooManyRequests, new Eintrag("Zu viele Anfragen.", "Too many requests.") },
+            { TextId.NoConnection, new Eintrag("Keine Verbindung.", "No connection.") },
+            { TextId.NoResponse, new Eintrag("Keine Antwort.", "No response.") },
+            { TextId.UnreadableResponse, new Eintrag("Antwort unlesbar.", "Unreadable response.") },
+            { TextId.Unsigned, new Eintrag("Nicht signiert.", "Not signed.") },
+            { TextId.UnreadableSignature, new Eintrag("Signatur nicht lesbar.", "Signature unreadable.") },
+            { TextId.InvalidSignature, new Eintrag("Signatur ungültig.", "Invalid signature.") },
+            { TextId.ProjectFolderUpdate, new Eintrag("Im Projektordner (mit Erstellen.bat) wird nicht automatisch aktualisiert – dort entsteht die EXE beim Erstellen.", "No automatic updates in the project folder (with Erstellen.bat) – the EXE is built there.") },
+            { TextId.PendingUpdate, new Eintrag("Das letzte Update wurde nicht abgeschlossen.", "The last update did not finish.") },
+            { TextId.UpdateAlreadyRunning, new Eintrag("Ein Update läuft bereits.", "An update is already in progress.") },
+            { TextId.ResponseTooLarge, new Eintrag("Antwort zu groß.", "Response too large.") },
+            { TextId.UpdateLargerThanExpected, new Eintrag("Das Update ist größer als erwartet.", "The update is larger than expected.") },
+            { TextId.FileTooLarge, new Eintrag("Die Datei ist zu groß.", "The file is too large.") },
+            { TextId.NotElevated, new Eintrag("{0} läuft ohne Administratorrechte. Bitte das Verwaltungsfenster als Administrator starten.", "{0} is running without administrator rights. Please start the admin window as administrator.") },
+            { TextId.ConfirmRestore, new Eintrag("{0}\r\n\r\n{1} stellt jetzt die vorherige Version wieder her und startet danach neu.\r\n\r\nJetzt wiederherstellen?", "{0}\r\n\r\n{1} will now restore the previous version and then restart.\r\n\r\nRestore now?") },
+            { TextId.ProjectFolderRestore, new Eintrag("Im Projektordner wird nichts zurückgesetzt.", "Nothing is restored in the project folder.") },
+            { TextId.CannotRestore, new Eintrag("Die vorherige Version lässt sich nicht automatisch wiederherstellen. Bitte {0} neu herunterladen.", "The previous version cannot be restored automatically. Please download {0} again.") },
+            { TextId.RestoreCancelled, new Eintrag("Wiederherstellung abgebrochen (Administratorrechte nicht erteilt).", "Restore cancelled (administrator rights not granted).") },
+            { TextId.TooLargeToDownload, new Eintrag("Das Update ist ungewöhnlich groß und wird nicht geladen.", "The update is unusually large and will not be downloaded.") },
+            { TextId.IncompleteDownload, new Eintrag("Download unvollständig.", "Download incomplete.") },
+            { TextId.DamagedDownload, new Eintrag("Download beschädigt.", "Download damaged.") },
+            { TextId.ServiceStillBusy, new Eintrag("Im Dienst läuft noch ein Abgleich oder eine Aufräumarbeit.", "The service is still running a sync or cleanup.") },
+            { TextId.UpdateCancelled, new Eintrag("Update abgebrochen (Administratorrechte nicht erteilt).", "Update cancelled (administrator rights not granted).") },
+            { TextId.NoPowerShell, new Eintrag("Windows PowerShell wurde nicht gefunden.", "Windows PowerShell was not found.") },
+            { TextId.UpdateScriptTooLong, new Eintrag("Das Update-Skript ist zu lang.", "The update script is too long.") },
+            { TextId.InvalidUpdateValue, new Eintrag("Ungültiger Wert für das Update.", "Invalid value for the update.") },
+            { TextId.FwMissing, new Eintrag("Die Firewall-Regel fehlt", "The firewall rule is missing") },
+            { TextId.FwProxyMissing, new Eintrag("Die Firewall-Regel für den Anwendungsproxy fehlt", "The firewall rule for the application proxy is missing") },
+            { TextId.FwProxyLeftover, new Eintrag("Die Firewall-Regel für den Anwendungsproxy ist noch vorhanden, obwohl der Zugriff von außen aus ist", "The firewall rule for the application proxy still exists although external access is off") },
+            { TextId.FwDisabled, new Eintrag("Die Firewall-Regel ist ausgeschaltet", "The firewall rule is disabled") },
+            { TextId.FwAllPrograms, new Eintrag("Die Firewall-Regel gilt für alle Programme", "The firewall rule applies to all programs") },
+            { TextId.FwOtherFolder, new Eintrag("Die Firewall-Regel gilt für einen anderen Programmordner", "The firewall rule applies to a different program folder") },
+            { TextId.FwAllProtocols, new Eintrag("Die Firewall-Regel gilt für alle Protokolle", "The firewall rule applies to all protocols") },
+            { TextId.FwNotTcp, new Eintrag("Die Firewall-Regel gilt nicht für TCP", "The firewall rule does not apply to TCP") },
+            { TextId.FwPublic, new Eintrag("Die Firewall-Regel gilt auch in öffentlichen Netzen", "The firewall rule also applies to public networks") },
+            { TextId.FwEdge, new Eintrag("Die Firewall-Regel lässt Verbindungen über das Internet zu (Edge Traversal)", "The firewall rule allows connections over the internet (edge traversal)") },
+            { TextId.FwInternet, new Eintrag("Die Firewall-Regel gilt auch für Adressen aus dem Internet", "The firewall rule also applies to addresses from the internet") },
+            { TextId.FwProxyNotOnly, new Eintrag("Die Firewall-Regel für den Anwendungsproxy gilt nicht nur für die Connector-Adressen", "The firewall rule for the application proxy does not apply only to the connector addresses") },
+            { TextId.FwAllPorts, new Eintrag("Die Firewall-Regel gilt für alle Ports", "The firewall rule applies to all ports") },
+            { TextId.FwOtherPort, new Eintrag("Die Firewall-Regel gilt für einen anderen Port", "The firewall rule applies to a different port") },
+            { TextId.FwMorePorts, new Eintrag("Die Firewall-Regel gilt auch für weitere Ports", "The firewall rule also applies to other ports") },
+            { TextId.FwSaveFixes, new Eintrag("{0} – „Speichern“ legt sie neu an.", "{0} – “Save” creates it again.") },
+            { TextId.FwPublicNetwork, new Eintrag("Das Netzwerk dieses Rechners ist als „Öffentlich“ eingestuft – die Firewall-Regel gilt nur für Domäne und privates Netz. Netzwerk in den Windows-Einstellungen auf „Privat“ stellen.", "This computer's network is classified as “Public” – the firewall rule only applies to domain and private networks. Set the network to “Private” in the Windows settings.") },
+            { TextId.FwOtherProduct, new Eintrag("Zusätzlich ist {0} als Firewall aktiv – dort TCP-Port {1} eingehend freigeben.", "{0} is also active as a firewall – allow inbound TCP port {1} there.") },
+            { TextId.ServiceAlreadyInstalled, new Eintrag("Der Dienst ist bereits eingerichtet.", "The service is already set up.") },
+            { TextId.CopyProgramFailed, new Eintrag("Die Programmdatei konnte nicht nach {0} kopiert werden: {1}", "The program file could not be copied to {0}: {1}") },
+            { TextId.PathHasQuote, new Eintrag("Der Programmpfad enthält ein Anführungszeichen.", "The program path contains a quotation mark.") },
+            { TextId.ServiceDescription, new Eintrag("Weboberfläche zum Sammeln von IT-Themen für den Vor-Ort-Termin", "Web interface for collecting IT topics for the on-site visit") },
+            { TextId.AdBusyUpdate, new Eintrag("Gerade wird ein Update installiert. Der Abgleich ist danach wieder möglich.", "An update is being installed. The sync is possible again afterwards.") },
+            { TextId.AdRunning, new Eintrag("Der Abgleich läuft gerade.", "The sync is already running.") },
+            { TextId.AdSelectOu, new Eintrag("Bitte zuerst mindestens eine OU auswählen.", "Please select at least one OU first.") },
+            { TextId.AdNoUsers, new Eintrag("In den gewählten OUs wurden keine aktiven Benutzer gefunden. Die Liste bleibt unverändert.", "No active users were found in the selected OUs. The list remains unchanged.") },
+            { TextId.AdNoDomain, new Eintrag("Keine Domäne gefunden. Ist der Server Mitglied der Domäne?", "No domain found. Is the server a member of the domain?") },
+            { TextId.ExcelTooLarge, new Eintrag("Die Excel-Datei ist zu groß (höchstens 64 MB).", "The Excel file is too large (64 MB at most).") },
+            { TextId.ExcelNoSheet, new Eintrag("Das Blatt „Anfragen“ wurde in der Excel-Datei nicht gefunden.", "The sheet “Anfragen” was not found in the Excel file.") },
+            { TextId.ExcelPartTooLarge, new Eintrag("Die Excel-Datei ist zu groß (ein Teil hat mehr als 64 MB).", "The Excel file is too large (one part exceeds 64 MB).") },
+            { TextId.ExcelNotWorkbook, new Eintrag("Die Datei ist keine Excel-Arbeitsmappe (.xlsx oder .xlsm).", "The file is not an Excel workbook (.xlsx or .xlsm).") },
+            { TextId.ExcelSheetMissing, new Eintrag("Blatt nicht gefunden: {0}", "Sheet not found: {0}") },
+            { TextId.WebRequestRejected, new Eintrag("Anfrage abgelehnt.", "Request rejected.") },
+            { TextId.WebAdPasswordInWindows, new Eintrag("Angemeldet mit dem Windows-Konto – das Kennwort bitte in Windows ändern.", "Signed in with the Windows account – please change the password in Windows.") },
+            { TextId.WebFillRequired, new Eintrag("Bitte alle Pflichtfelder ausfüllen.", "Please fill in all required fields.") },
+            { TextId.WebSignInAdmin, new Eintrag("Bitte als Admin anmelden.", "Please sign in as admin.") },
+            { TextId.WebQueryAsNote, new Eintrag("Bitte die Rückfrage als Hinweis eintragen.", "Please enter the question as a note.") },
+            { TextId.WebMax30Ous, new Eintrag("Bitte höchstens 30 OUs auswählen.", "Please select 30 OUs at most.") },
+            { TextId.WebMax50Exclusions, new Eintrag("Bitte höchstens 50 Ausschlüsse eintragen.", "Please enter 50 exclusions at most.") },
+            { TextId.WebSignInWindows, new Eintrag("Bitte mit dem Windows-Konto anmelden.", "Please sign in with your Windows account.") },
+            { TextId.WebAdFieldInvalid, new Eintrag("Das AD-Feld ist ungültig.", "The AD field is invalid.") },
+            { TextId.WebImageTooManyPixels, new Eintrag("Das Bild hat zu viele Pixel (höchstens 12.000 je Seite und 40 Megapixel).", "The image has too many pixels (12,000 per side and 40 megapixels at most).") },
+            { TextId.WebImageTooSmall, new Eintrag("Das Bild ist zu klein.", "The image is too small.") },
+            { TextId.WebImageOnlyOwner, new Eintrag("Das Bild kann nur der Ersteller (solange das Thema offen ist) oder ein Admin ändern.", "Only the creator (while the topic is open) or an admin can change the image.") },
+            { TextId.WebDateInvalid, new Eintrag("Das Datum ist ungültig.", "The date is invalid.") },
+            { TextId.WebOldPasswordWrong, new Eintrag("Das bisherige Kennwort stimmt nicht.", "The current password is wrong.") },
+            { TextId.WebServerBusy, new Eintrag("Der Server ist gerade ausgelastet. Bitte gleich noch einmal versuchen.", "The server is busy right now. Please try again shortly.") },
+            { TextId.WebStatusInvalid, new Eintrag("Der Stand ist ungültig.", "The status is invalid.") },
+            { TextId.WebPreferredDateInvalid, new Eintrag("Der Wunschtermin ist ungültig.", "The preferred date is invalid.") },
+            { TextId.WebDomainSignInOff, new Eintrag("Die Anmeldung mit dem Domänenkonto ist ausgeschaltet.", "Sign-in with the domain account is turned off.") },
+            { TextId.WebWindowsSignInImpossible, new Eintrag("Die Anmeldung mit dem Windows-Konto ist nicht möglich.", "Sign-in with the Windows account is not possible.") },
+            { TextId.WebNotAnImage, new Eintrag("Die Datei ist kein lesbares Bild. Bitte PNG oder JPG verwenden.", "The file is not a readable image. Please use PNG or JPG.") },
+            { TextId.WebEmailInvalid, new Eintrag("Die E-Mail-Adresse ist ungültig.", "The email address is invalid.") },
+            { TextId.WebDeletionPeriodInvalid, new Eintrag("Die Löschfrist ist ungültig.", "The deletion period is invalid.") },
+            { TextId.WebUserGone, new Eintrag("Diesen Benutzer gibt es nicht mehr. Bitte die Seite neu laden.", "This user no longer exists. Please reload the page.") },
+            { TextId.WebLocationGone, new Eintrag("Diesen Standort gibt es nicht mehr. Bitte die Seite neu laden.", "This location no longer exists. Please reload the page.") },
+            { TextId.WebDateGone, new Eintrag("Diesen Termin gibt es nicht mehr. Bitte die Seite neu laden.", "This date no longer exists. Please reload the page.") },
+            { TextId.WebProxyPortOnly, new Eintrag("Dieser Port ist nur für den Anwendungsproxy.", "This port is for the application proxy only.") },
+            { TextId.WebImageFormatRejected, new Eintrag("Dieses Bildformat wird nicht angenommen. Bitte PNG oder JPG verwenden.", "This image format is not accepted. Please use PNG or JPG.") },
+            { TextId.WebTopicOnlyOwner, new Eintrag("Dieses Thema kann nur der Ersteller oder ein Admin ändern.", "Only the creator or an admin can change this topic.") },
+            { TextId.WebTopicDeleted, new Eintrag("Dieses Thema wurde inzwischen gelöscht.", "This topic has been deleted in the meantime.") },
+            { TextId.WebUrgentByMail, new Eintrag("Dringende Probleme bitte per E-Mail oder über die Hotline melden.", "Please report urgent problems by email or through the hotline.") },
+            { TextId.WebCompletedOnlyAdmin, new Eintrag("Erledigte Themen kann nur ein Admin ändern.", "Only an admin can change completed topics.") },
+            { TextId.WebGroupingInvalid, new Eintrag("Gruppierung ungültig.", "Invalid grouping.") },
+            { TextId.WebNoImageReceived, new Eintrag("Kein Bild empfangen.", "No image received.") },
+            { TextId.WebNoCustomerLogo, new Eintrag("Kein Kundenlogo hinterlegt.", "No customer logo set.") },
+            { TextId.WebWrongCredentials, new Eintrag("Name oder Kennwort falsch.", "Wrong name or password.") },
+            { TextId.WebNotAllowed, new Eintrag("Nicht erlaubt.", "Not allowed.") },
+            { TextId.WebNotFound, new Eintrag("Nicht gefunden.", "Not found.") },
+            { TextId.WebInvalidRequest, new Eintrag("Ungültige Anfrage.", "Invalid request.") },
+            { TextId.WebNoImageForTopic, new Eintrag("Zu diesem Thema gibt es kein Bild.", "There is no image for this topic.") },
+            { TextId.WebTooManyLogins, new Eintrag("Zu viele Anmeldeversuche gleichzeitig. Bitte kurz warten.", "Too many simultaneous sign-in attempts. Please wait a moment.") },
+            { TextId.WebProxyM365, new Eintrag("Über den Anwendungsproxy meldet Microsoft 365 an.", "Through the application proxy, Microsoft 365 handles sign-in.") },
+            { TextId.WebInternalError, new Eintrag("Interner Fehler im Server. Einzelheiten stehen in Fehler.log.", "Internal server error. Details are in Fehler.log.") },
+            { TextId.WebDateInvalidValue, new Eintrag("Termin ungültig: {0}", "Invalid date: {0}") },
+            { TextId.WebAdUnreachable, new Eintrag("Das Active Directory ist nicht erreichbar: {0}", "The Active Directory is not reachable: {0}") },
+            { TextId.WebInvalidOu, new Eintrag("Ungültige OU: {0}", "Invalid OU: {0}") },
+            { TextId.WebUserExists, new Eintrag("Den Benutzer „{0}“ gibt es schon. Nochmal speichern führt beide zusammen.", "The user “{0}” already exists. Saving again merges both.") },
+            { TextId.WebLocationExists, new Eintrag("Den Standort „{0}“ gibt es schon. Nochmal speichern führt beide zusammen.", "The location “{0}” already exists. Saving again merges both.") },
+            { TextId.WebAdGroupNotFound, new Eintrag("Die Gruppe „{0}“ wurde im Active Directory nicht gefunden.", "The group “{0}” was not found in the Active Directory.") },
+            { TextId.WebTooManyFailures, new Eintrag("Zu viele Fehlversuche. Bitte in {0} Minuten erneut versuchen.", "Too many failed attempts. Please try again in {0} minutes.") },
+            { TextId.WebNotInAdminGroup, new Eintrag("Ihr Windows-Konto gehört nicht zur Gruppe „{0}“.", "Your Windows account is not a member of the group “{0}”.") },
+            { TextId.WebInputTooLong, new Eintrag("Eingabe zu lang ({0}).", "Input too long ({0}).") },
+            { TextId.WebInvalidList, new Eintrag("Ungültige Liste ({0}).", "Invalid list ({0}).") },
+            { TextId.WebEntryTooLong, new Eintrag("Eintrag zu lang: {0}", "Entry too long: {0}") },
+            { TextId.WebListTooLong, new Eintrag("Liste zu lang ({0}).", "List too long ({0}).") },
+            { TextId.WebInvalidMapping, new Eintrag("Ungültige Zuordnung ({0}).", "Invalid mapping ({0}).") },
+            { TextId.WebImageTooLarge10, new Eintrag("Das Bild ist zu groß (höchstens 10 MB).", "The image is too large (10 MB at most).") },
+            { TextId.WebImageTooLarge3, new Eintrag("Das Bild ist zu groß (höchstens 3 MB).", "The image is too large (3 MB at most).") },
+            { TextId.WebInputTooLarge, new Eintrag("Die Eingabe ist zu lang.", "The input is too long.") },
+            { TextId.PortNoPermission, new Eintrag("Keine Berechtigung für Port {0}. Bitte als Administrator bzw. als Dienst starten.", "No permission for port {0}. Please run as administrator or as a service.") },
+            { TextId.PortAlreadyUsed, new Eintrag("Port {0} ist schon belegt (anderes Programm oder der Dienst läuft bereits).", "Port {0} is already in use (another program, or the service is already running).") },
+            { TextId.PortOr, new Eintrag("{0} bzw. {1}", "{0} or {1}") },
+            { TextId.WebServerStartFailed, new Eintrag("Der Webserver konnte auf Port {0} nicht starten: {1}", "The web server could not start on port {0}: {1}") },
+        };
+    }
+}

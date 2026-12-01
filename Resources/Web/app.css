@@ -332,7 +332,7 @@ thead th.haken { text-align: center; }
 .tafel-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 12px; }
 .tafel-leiste form.neu { flex: 1 1 320px; max-width: 460px; margin: 0; }
 .tafel-legende { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); }
-.tafel-legende span { display: inline-block; width: 4px; height: 14px; margin-left: 8px; background: var(--akzent); }
+.tafel-legende .marke-fest, .tafel-legende .marke-auto { display: inline-block; width: 4px; height: 14px; margin-left: 8px; background: var(--akzent); }
 .tafel-legende .marke-auto { background: var(--rand); }
 .tafel { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; align-items: start; }
 .spalte { background: var(--flaeche); border: 1px solid var(--karte-rand); border-radius: var(--radius); padding: 8px; min-height: 120px; }

@@ -46,14 +46,14 @@ namespace ITThemensammler
             // einmal öffnen: Größe über denselben Zugriff prüfen, das Archiv liest danach aus diesem Stream
             using (var fs = new FileStream(datei, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             {
-            if (fs.Length > MaxGroesse) throw new InvalidDataException("Die Excel-Datei ist zu groß (höchstens 64 MB).");
+            if (fs.Length > MaxGroesse) throw new InvalidDataException(Texte.Get(TextId.ExcelTooLarge));
             using (var zip = new ZipArchive(fs, ZipArchiveMode.Read))
             {
                 var texte = GemeinsameTexte(zip);
                 var blaetter = Blaetter(zip);
                 string pfadAnfragen, pfadDaten;
                 if (!blaetter.TryGetValue("Anfragen", out pfadAnfragen))
-                    throw new InvalidDataException("Das Blatt „Anfragen“ wurde in der Excel-Datei nicht gefunden.");
+                    throw new InvalidDataException(Texte.Get(TextId.ExcelNoSheet));
                 blaetter.TryGetValue("Daten", out pfadDaten);
                 anfragen = Blatt(zip, pfadAnfragen, texte);
                 daten = pfadDaten == null ? new Dictionary<int, Dictionary<string, Zelle>>() : Blatt(zip, pfadDaten, texte);
@@ -147,7 +147,7 @@ namespace ITThemensammler
 
         private static Stream Oeffnen(ZipArchiveEntry e)
         {
-            if (e.Length > MaxGroesse) throw new InvalidDataException("Die Excel-Datei ist zu groß (ein Teil hat mehr als 64 MB).");
+            if (e.Length > MaxGroesse) throw new InvalidDataException(Texte.Get(TextId.ExcelPartTooLarge));
             return e.Open();
         }
 
@@ -181,7 +181,7 @@ namespace ITThemensammler
             }
             var blaetter = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var wb = zip.GetEntry("xl/workbook.xml");
-            if (wb == null) throw new InvalidDataException("Die Datei ist keine Excel-Arbeitsmappe (.xlsx oder .xlsm).");
+            if (wb == null) throw new InvalidDataException(Texte.Get(TextId.ExcelNotWorkbook));
             XDocument doc;
             using (var s = Oeffnen(wb)) doc = XDocument.Load(s);
             foreach (var sh in doc.Root.Descendants(Main + "sheet"))
@@ -197,7 +197,7 @@ namespace ITThemensammler
         private static Dictionary<int, Dictionary<string, Zelle>> Blatt(ZipArchive zip, string pfad, List<string> texte)
         {
             var e = zip.GetEntry(pfad);
-            if (e == null) throw new InvalidDataException("Blatt nicht gefunden: " + pfad);
+            if (e == null) throw new InvalidDataException(Texte.Get(TextId.ExcelSheetMissing, pfad));
             XDocument doc;
             using (var s = Oeffnen(e)) doc = XDocument.Load(s);
             var zeilen = new Dictionary<int, Dictionary<string, Zelle>>();

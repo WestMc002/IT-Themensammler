@@ -231,7 +231,7 @@ namespace ITThemensammler
 
                 // Versions-Plakette nach globaler Vorgabe: 12 neben dem Namen (sichtbarer Abstand zum letzten Buchstaben), Höhe 21,
                 // Schrift 10,5 px, Innenabstand je 8, senkrecht mittig zum Namen; Klick öffnet das Info-Fenster
-                string v = "Version " + Ui.Version;
+                string v = Texte.Get(TextId.VersionPill, Ui.Version);
                 var vs = TextRenderer.MeasureText(g, v, fPill, Size.Empty, flags);
                 int ph = (int)Math.Round(21 * k), pw = vs.Width + (int)Math.Round(16 * k);
                 var r = new Rectangle(tx + ts.Width + (int)Math.Round(12 * k), top + (ts.Height - ph) / 2, pw, ph);
@@ -965,7 +965,7 @@ namespace ITThemensammler
         internal AboutDialog(Form owner)
         {
             Theme.Refresh();
-            Text = "Info über " + Ui.AppName;
+            Text = Texte.Get(TextId.AboutTitle, Ui.AppName);
             Icon = Ui.WindowIcon();
             ShowInTaskbar = owner == null;
             StartPosition = owner != null && owner.Visible ? FormStartPosition.CenterParent : FormStartPosition.Manual;
@@ -1000,7 +1000,7 @@ namespace ITThemensammler
             y += S(38);
             Controls.Add(new Label
             {
-                Text = "Version " + Ui.Version,
+                Text = Texte.Get(TextId.VersionPill, Ui.Version),
                 Font = new Font("Segoe UI", 10.5f),
                 ForeColor = Ui.AccentText,
                 TextAlign = ContentAlignment.MiddleCenter,
@@ -1013,12 +1013,12 @@ namespace ITThemensammler
             // Screenshots: keine Prüfung, Stand fest "Aktuell" (globale Vorgabe)
             var updates = Demo.Active ? new UpdateHooks
             {
-                Status = () => new UpdateStatus(UpdateKind.Current, "Aktuell", "Zuletzt geprüft " + DateTime.Now.ToString("dd.MM.yyyy")),
+                Status = () => new UpdateStatus(UpdateKind.Current, Texte.Get(TextId.UpToDate), Texte.Get(TextId.LastChecked, Texte.Datum(DateTime.Now))),
                 Auto = () => true,
                 SetAuto = on => { },
                 AutoInstall = () => false,
                 SetAutoInstall = on => { },
-                CheckNow = () => System.Threading.Tasks.Task.FromResult(new UpdateStatus(UpdateKind.Current, "Aktuell", "Zuletzt geprüft " + DateTime.Now.ToString("dd.MM.yyyy"))),
+                CheckNow = () => System.Threading.Tasks.Task.FromResult(new UpdateStatus(UpdateKind.Current, Texte.Get(TextId.UpToDate), Texte.Get(TextId.LastChecked, Texte.Datum(DateTime.Now)))),
                 CanInstall = () => false
             } : Updates;
             var card = new CardPanel(k) { Location = new Point(S(24), y), Size = new Size(W - S(48), S(140)) };
@@ -1027,12 +1027,12 @@ namespace ITThemensammler
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             var tip = new ModernToolTip();
             string built;
-            try { built = File.GetLastWriteTime(Application.ExecutablePath).ToString("dd.MM.yyyy"); }
+            try { built = Texte.Datum(File.GetLastWriteTime(Application.ExecutablePath)); }
             catch { built = "-"; }
-            AddRow(table, tip, "Entwickler", AppInfo.Company);
-            AddRow(table, tip, "Erstellt", built);
-            AddRow(table, tip, "Farbschema", (Theme.Dark ? "dunkel" : "hell") + (Theme.Override.HasValue ? "" : " (folgt Windows)"));
-            AddRow(table, tip, "Daten", Speicher.AnzeigeOrdner);
+            AddRow(table, tip, Texte.Get(TextId.Developer), AppInfo.Company);
+            AddRow(table, tip, Texte.Get(TextId.BuildDate), built);
+            AddRow(table, tip, Texte.Get(TextId.ColorScheme), (Theme.Dark ? Texte.Get(TextId.Dark) : Texte.Get(TextId.Light)) + (Theme.Override.HasValue ? "" : Texte.Get(TextId.FollowsWindows)));
+            AddRow(table, tip, Texte.Get(TextId.DataLabel), Speicher.AnzeigeOrdner);
             table.Height = table.RowCount * S(26);
             card.Controls.Add(table);
             if (updates != null)
@@ -1047,14 +1047,15 @@ namespace ITThemensammler
             y += card.Height + S(24);
 
             // ---------- Knöpfe ----------
-            var manual = new ModernButton("Anleitung", MenuHelper.Document, false, k);
+            var manual = new ModernButton(Texte.Get(TextId.Manual), MenuHelper.Document, false, k);
             manual.Click += (s, e) =>
             {
-                string p = Path.Combine(Application.StartupPath, "Liesmich.txt");
+                // Anleitung in der eingestellten Sprache (Liesmich.txt bzw. Readme.txt), sonst die andere
+                string p = Texte.AnleitungPfad(Application.StartupPath);
                 if (File.Exists(p)) Ui.Open(p);
-                else MessageBox.Show(this, "Liesmich.txt wurde im Programmordner nicht gefunden.", Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                else MessageBox.Show(this, Texte.Get(TextId.ManualMissing, Path.GetFileName(p)), Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
-            var close = new ModernButton("Schließen", '\0', true, k) { DialogResult = DialogResult.Cancel };
+            var close = new ModernButton(Texte.Get(TextId.Close), '\0', true, k) { DialogResult = DialogResult.Cancel };
             int gap = S(14);
             int total = manual.Width + close.Width + gap;
             int bx = (W - total) / 2;
@@ -1098,7 +1099,7 @@ namespace ITThemensammler
 
             card.Controls.Add(new Label
             {
-                Text = "Updates",
+                Text = Texte.Get(TextId.Updates),
                 ForeColor = Ui.Muted,
                 BackColor = Ui.Card,
                 TextAlign = ContentAlignment.MiddleLeft,
@@ -1137,7 +1138,7 @@ namespace ITThemensammler
 
             var more = new Label
             {
-                Text = "Details",
+                Text = Texte.Get(TextId.Details),
                 ForeColor = Ui.AccentText,
                 BackColor = Ui.Card,
                 UseMnemonic = false,
@@ -1149,11 +1150,11 @@ namespace ITThemensammler
             more.Click += (s, e) => { if (expand != null) expand(!moreFrame.Visible); };
             card.Controls.Add(more);
 
-            var check = new ModernButton("Jetzt prüfen", MenuHelper.Refresh, false, k);
-            var install = new ModernButton("Aktualisieren", MenuHelper.Download, true, k);
-            var page = new ModernButton("Release-Seite", MenuHelper.Link, false, k);
+            var check = new ModernButton(Texte.Get(TextId.CheckNow), MenuHelper.Refresh, false, k);
+            var install = new ModernButton(Texte.Get(TextId.Update), MenuHelper.Download, true, k);
+            var page = new ModernButton(Texte.Get(TextId.ReleasePage), MenuHelper.Link, false, k);
             var tip = new ModernToolTip();
-            tip.SetToolTip(install, "Verwaltungsfenster beenden, Programm und Dienst auf die neue Version aktualisieren und neu starten");
+            tip.SetToolTip(install, Texte.Get(TextId.UpdateTip));
             foreach (var b in new[] { check, install, page })
             {
                 b.HeightUnits = 30;
@@ -1212,10 +1213,10 @@ namespace ITThemensammler
 
             check.Click += async (s, e) =>
             {
-                show(new UpdateStatus(UpdateKind.Checking, "Prüfe auf GitHub …", ""));
+                show(new UpdateStatus(UpdateKind.Checking, Texte.Get(TextId.CheckingGitHub), ""));
                 UpdateStatus st;
                 try { st = await updates.CheckNow(); }
-                catch (Exception ex) { st = new UpdateStatus(UpdateKind.Failed, "Prüfung nicht möglich", "") { More = ex.Message }; }
+                catch (Exception ex) { st = new UpdateStatus(UpdateKind.Failed, Texte.Get(TextId.CheckFailed), "") { More = ex.Message }; }
                 if (!IsDisposed) show(st);
             };
             install.Click += (s, e) =>
@@ -1233,7 +1234,7 @@ namespace ITThemensammler
             card.Controls.Add(auto);
             var autoText = new Label
             {
-                Text = "Automatisch prüfen",
+                Text = Texte.Get(TextId.CheckAutomatically),
                 ForeColor = Ui.Text,
                 BackColor = Ui.Card,
                 TextAlign = ContentAlignment.MiddleLeft,
@@ -1256,7 +1257,7 @@ namespace ITThemensammler
                 card.Controls.Add(inst);
                 instText = new Label
                 {
-                    Text = "Automatisch aktualisieren",
+                    Text = Texte.Get(TextId.UpdateAutomatically),
                     BackColor = Ui.Card,
                     TextAlign = ContentAlignment.MiddleLeft,
                     AutoEllipsis = true,
@@ -1265,8 +1266,7 @@ namespace ITThemensammler
                 };
                 instText.Click += (s, e) => { if (inst.Enabled) inst.Checked = !inst.Checked; };
                 card.Controls.Add(instText);
-                const string instTip = "Eine neue Version ohne Rückfrage installieren, sobald " + AppInfo.Name + " nicht beschäftigt ist. "
-                    + "Der Dienst wird dabei kurz beendet und startet danach von selbst neu.";
+                string instTip = Texte.Get(TextId.AutoUpdateTip, AppInfo.Name);
                 tip.SetToolTip(inst, instTip);
                 tip.SetToolTip(instText, instTip);
                 Action dim = () =>
@@ -1298,7 +1298,7 @@ namespace ITThemensammler
                 }
                 int d = open ? grown : -grown;
                 moreFrame.Visible = open;
-                more.Text = open ? "Weniger" : "Details";
+                more.Text = open ? Texte.Get(TextId.ShowLess) : Texte.Get(TextId.Details);
                 more.Width = TextRenderer.MeasureText(more.Text, more.Font).Width + S(2);
                 auto.Top += d;
                 autoText.Top += d;

@@ -19,7 +19,7 @@ Nach jedem erfolgreichen Erstellen wird das gesamte Projekt in einen eigenen
 Versionsordner kopiert: Backup\IT-Themensammler v<Version>
 
 Einrichten beim Kunden
-1. "IT-Themensammler.exe" (und Liesmich.txt) auf den Server kopieren
+1. "IT-Themensammler.exe" (und Liesmich.txt, Readme.txt) auf den Server kopieren
    und starten. Das Programm fragt nach Administratorrechten.
 2. Unter "Admin-Konten" mindestens ein Konto anlegen (Name und Kennwort,
    mindestens 8 Zeichen).
@@ -39,6 +39,21 @@ eventuell nur auf diesem Rechner erreichbar.
 Neue Version: neue EXE starten und "Dienst aktualisieren" wählen.
 "Entfernen" löscht Dienst, Firewall-Regel und den Programmordner unter
 C:\Program Files – die Daten bleiben erhalten.
+
+Sprache
+Verwaltungsfenster und Weboberfläche gibt es auf Deutsch und Englisch. Die
+Einstellung steht im Verwaltungsfenster in der Karte "Webserver" unter
+"Sprache" (mit "Speichern" übernommen):
+- "Automatisch" (Standard): Das Verwaltungsfenster folgt der Anzeigesprache
+  von Windows, die Weboberfläche der Sprache des Browsers (jeweils Deutsch bei
+  Deutsch, sonst Englisch).
+- "Deutsch" bzw. "English": Verwaltungsfenster und Weboberfläche immer in
+  dieser Sprache.
+Das Verwaltungsfenster wechselt nach dem Speichern sofort, die Weboberfläche
+beim nächsten Laden der Seite. Protokoll, Fehlerprotokoll, technische Details
+("Details") und gespeicherte Daten (z. B. die Standardnamen der Gruppen, das
+Archiv) bleiben deutsch. Die Anleitung gibt es als Liesmich.txt (Deutsch) und
+Readme.txt (Englisch); "Anleitung" im Info-Fenster öffnet die passende.
 
 Daten
 Alle Daten liegen in %ProgramData%\IT-Themensammler (nur für
@@ -278,7 +293,7 @@ Updates
   selbst und startet neu. Liegt es unter "Programme" und läuft nicht als
   Dienst, fragt Windows dabei jedes Mal nach Administratorrechten.
 - "Jetzt aktualisieren" lädt das ZIP des Releases, beendet das
-  Verwaltungsfenster und den Dienst, ersetzt Programm und Liesmich im
+  Verwaltungsfenster und den Dienst, ersetzt Programm und Anleitung im
   Programmordner des Dienstes (C:\Program Files\IT-Themensammler,
   Sicherung als .alt, bei Fehlern zurück zur alten Version), startet den Dienst
   und das Verwaltungsfenster neu und meldet dort das Ergebnis. Die
@@ -292,8 +307,10 @@ Updates
   "Signatur ungültig." und es bleibt nur die Release-Seite. Das Update prüft
   Signatur und Prüfsumme in einem eigenen Ordner unter %ProgramData%, auf den
   nur SYSTEM und Administratoren schreiben dürfen, noch einmal und übernimmt
-  aus dem ZIP nur IT-Themensammler.exe und Liesmich.txt. Es läuft immer nur
-  ein Update zur Zeit.
+  aus dem ZIP nur IT-Themensammler.exe, Liesmich.txt und Readme.txt. Es
+  läuft immer nur ein Update zur Zeit. Readme.txt kommt erst mit dem zweiten
+  Update nach 1.43 per Update auf den Server (das Update erstellt noch die
+  bisherige Version); bis dahin liegt sie nur im ZIP.
 - Im Projektordner (mit Erstellen.bat) wird nie automatisch ersetzt.
 
 Sicherheit
@@ -323,6 +340,12 @@ aktualisieren". Das ZIP enthält dafür im Ordner "Update-von-1.22" eine Kopie
 der EXE unter dem früheren Namen (nur für das Update älterer Versionen).
 
 Versionen
+1.43  Verwaltungsfenster und Weboberfläche auf Deutsch und Englisch: Einstellung
+      "Sprache" (Automatisch, Deutsch, English) in der Karte "Webserver";
+      automatisch nach der Windows-Anzeigesprache bzw. der Sprache des
+      Browsers; Meldungen des Servers in der Sprache der Weboberfläche;
+      Anleitung zusätzlich als Readme.txt (Englisch), auch im ZIP und im
+      Update
 1.42  Dateien mit Größengrenze (Daten, Einstellungen, Wiederherstellen,
       Excel-Import, Bilder, Update-Status und Journal) werden nur einmal
       geöffnet und die Grenze beim Lesen durchgesetzt; im Temp-Ordner wird mit

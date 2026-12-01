@@ -236,10 +236,10 @@ namespace ITThemensammler
         /// <summary>Programm kopieren, Dienst anlegen (automatischer Start, Neustart bei Fehlern), Firewall freigeben und starten.</summary>
         public static void Einrichten(int port)
         {
-            if (Zustand() != DienstZustand.NichtEingerichtet) throw new InvalidOperationException("Der Dienst ist bereits eingerichtet.");
+            if (Zustand() != DienstZustand.NichtEingerichtet) throw new InvalidOperationException(Texte.Get(TextId.ServiceAlreadyInstalled));
             ProgrammKopieren();
             Sc("create " + Dienst.DienstName + " binPath= \"\\\"" + ProgrammPfad + "\\\" " + Dienst.Argument + "\" start= delayed-auto DisplayName= \"" + AppInfo.Name + "\"");
-            Sc("description " + Dienst.DienstName + " \"Weboberfläche zum Sammeln von IT-Themen für den Vor-Ort-Termin\"", true);
+            Sc("description " + Dienst.DienstName + " \"" + Texte.Get(TextId.ServiceDescription).Replace("\"", "") + "\"", true);
             Sc("failure " + Dienst.DienstName + " reset= 86400 actions= restart/60000/restart/60000/restart/300000", true);
             FirewallSetzen(port);
             Ereignis.QuelleAnlegen();
@@ -333,16 +333,19 @@ namespace ITThemensammler
                     catch (IOException ex) { letzter = ex; System.Threading.Thread.Sleep(500); } // Dienst gibt die Datei gerade frei
                     catch (UnauthorizedAccessException ex) { letzter = ex; System.Threading.Thread.Sleep(500); }
                 }
-                if (letzter != null) throw new IOException("Die Programmdatei konnte nicht nach " + ProgrammOrdner + " kopiert werden: " + letzter.Message, letzter);
+                if (letzter != null) throw new IOException(Texte.Get(TextId.CopyProgramFailed, ProgrammOrdner, letzter.Message), letzter);
             }
-            // Anleitung mitnehmen (Info-Fenster › Anleitung)
-            string liesmich = Path.Combine(Path.GetDirectoryName(quelle), "Liesmich.txt");
-            try
+            // Anleitung mitnehmen, deutsch und englisch (Info-Fenster › Anleitung)
+            foreach (string name in new[] { Texte.AnleitungDeutsch, Texte.AnleitungEnglisch })
             {
-                if (File.Exists(liesmich) && !SelbePfade(liesmich, Path.Combine(ProgrammOrdner, "Liesmich.txt")))
-                    File.Copy(liesmich, Path.Combine(ProgrammOrdner, "Liesmich.txt"), true);
+                string anleitung = Path.Combine(Path.GetDirectoryName(quelle), name);
+                try
+                {
+                    if (File.Exists(anleitung) && !SelbePfade(anleitung, Path.Combine(ProgrammOrdner, name)))
+                        File.Copy(anleitung, Path.Combine(ProgrammOrdner, name), true);
+                }
+                catch { }
             }
-            catch { }
         }
 
         // ------------------------------------------------------------------ Firewall
@@ -365,7 +368,7 @@ namespace ITThemensammler
         public static void FirewallSetzen(int port)
         {
             string exe = ProgrammPfad;
-            if (exe.IndexOf('"') >= 0) throw new InvalidOperationException("Der Programmpfad enthält ein Anführungszeichen.");
+            if (exe.IndexOf('"') >= 0) throw new InvalidOperationException(Texte.Get(TextId.PathHasQuote));
             FirewallEntfernen();
             Ausfuehren(Netsh, "advfirewall firewall add rule name=\"" + FirewallRegel + "\" dir=in action=allow protocol=TCP localport=" +
                 port.ToString(CultureInfo.InvariantCulture) + " remoteip=" + string.Join(",", LokaleBereiche) +
@@ -441,15 +444,15 @@ namespace ITThemensammler
                     else if (string.Equals(name, FirewallRegelProxy, StringComparison.OrdinalIgnoreCase)) proxyRegeln.Add(r);
                 }
                 reparieren = true;
-                if (haupt.Count == 0) return "Die Firewall-Regel fehlt";
+                if (haupt.Count == 0) return Texte.Get(TextId.FwMissing);
                 string problem = Gesamt(haupt, port, null);
                 if (problem == null && proxy)
                 {
-                    if (proxyRegeln.Count == 0) return "Die Firewall-Regel für den Anwendungsproxy fehlt";
+                    if (proxyRegeln.Count == 0) return Texte.Get(TextId.FwProxyMissing);
                     problem = Gesamt(proxyRegeln, e.proxyPort, proxyIps);
                 }
                 else if (problem == null && proxyRegeln.Count > 0)
-                    problem = "!Die Firewall-Regel für den Anwendungsproxy ist noch vorhanden, obwohl der Zugriff von außen aus ist";
+                    problem = "!" + Texte.Get(TextId.FwProxyLeftover);
                 if (problem == null) return null;
                 return problem.TrimStart('!');
             }
@@ -479,22 +482,21 @@ namespace ITThemensammler
         private static string RegelProblem(object r, int port, List<string> erlaubteIps)
         {
             bool an = Lesen(r, "Enabled") is bool && (bool)Lesen(r, "Enabled");
-            if (!an || Zahl(Lesen(r, "Action")) != 1 || Zahl(Lesen(r, "Direction")) != 1) return "Die Firewall-Regel ist ausgeschaltet";
+            if (!an || Zahl(Lesen(r, "Action")) != 1 || Zahl(Lesen(r, "Direction")) != 1) return Texte.Get(TextId.FwDisabled);
             string app = Convert.ToString(Lesen(r, "ApplicationName"), CultureInfo.InvariantCulture);
-            if (string.IsNullOrEmpty(app)) return "!Die Firewall-Regel gilt für alle Programme";
-            if (!SelbePfade(app, ProgrammPfad)) return "Die Firewall-Regel gilt für einen anderen Programmordner";
+            if (string.IsNullOrEmpty(app)) return "!" + Texte.Get(TextId.FwAllPrograms);
+            if (!SelbePfade(app, ProgrammPfad)) return Texte.Get(TextId.FwOtherFolder);
             int protokoll = Zahl(Lesen(r, "Protocol"));
-            if (protokoll != FwTcp) return protokoll == 256 ? "!Die Firewall-Regel gilt für alle Protokolle" : "Die Firewall-Regel gilt nicht für TCP";
+            if (protokoll != FwTcp) return protokoll == 256 ? "!" + Texte.Get(TextId.FwAllProtocols) : Texte.Get(TextId.FwNotTcp);
             string portProblem = PortProblem(Convert.ToString(Lesen(r, "LocalPorts"), CultureInfo.InvariantCulture), port);
             if (portProblem != null) return portProblem;
-            if ((Zahl(Lesen(r, "Profiles")) & FwOeffentlich) != 0) return "!Die Firewall-Regel gilt auch in öffentlichen Netzen";
+            if ((Zahl(Lesen(r, "Profiles")) & FwOeffentlich) != 0) return "!" + Texte.Get(TextId.FwPublic);
             bool edge = false;
             try { object x = Lesen(r, "EdgeTraversal"); edge = x is bool && (bool)x; } catch { }
-            if (edge) return "!Die Firewall-Regel lässt Verbindungen über das Internet zu (Edge Traversal)";
+            if (edge) return "!" + Texte.Get(TextId.FwEdge);
             string remote = Convert.ToString(Lesen(r, "RemoteAddresses"), CultureInfo.InvariantCulture);
             if (erlaubteIps == null ? !NurLokal(remote) : !NurDiese(remote, erlaubteIps))
-                return erlaubteIps == null ? "!Die Firewall-Regel gilt auch für Adressen aus dem Internet"
-                                           : "!Die Firewall-Regel für den Anwendungsproxy gilt nicht nur für die Connector-Adressen";
+                return "!" + (erlaubteIps == null ? Texte.Get(TextId.FwInternet) : Texte.Get(TextId.FwProxyNotOnly));
             return null;
         }
 
@@ -506,7 +508,7 @@ namespace ITThemensammler
         {
             string alle = (ports ?? "").Trim();
             if (alle == port.ToString(CultureInfo.InvariantCulture)) return null;
-            if (alle == "*") return "!Die Firewall-Regel gilt für alle Ports";
+            if (alle == "*") return "!" + Texte.Get(TextId.FwAllPorts);
             bool enthalten = false, weitere = false;
             foreach (string roh in alle.Split(','))
             {
@@ -525,8 +527,8 @@ namespace ITThemensammler
                 }
                 else weitere = true; // Schlüsselwörter (z. B. RPC) oder Unlesbares
             }
-            if (!enthalten) return "Die Firewall-Regel gilt für einen anderen Port";
-            if (weitere) return "!Die Firewall-Regel gilt auch für weitere Ports";
+            if (!enthalten) return Texte.Get(TextId.FwOtherPort);
+            if (weitere) return "!" + Texte.Get(TextId.FwMorePorts);
             return null;
         }
 
@@ -646,7 +648,7 @@ namespace ITThemensammler
             {
                 bool reparieren;
                 string problem = Zustand() == DienstZustand.NichtEingerichtet ? null : FirewallProblem(port, out reparieren);
-                if (problem != null) teile.Add(problem + " – „Speichern“ legt sie neu an.");
+                if (problem != null) teile.Add(Texte.Get(TextId.FwSaveFixes, problem));
             }
             catch { }
             try
@@ -658,8 +660,7 @@ namespace ITThemensammler
                     int profile = Convert.ToInt32(typ.InvokeMember("CurrentProfileTypes", System.Reflection.BindingFlags.GetProperty, null, policy, null), CultureInfo.InvariantCulture);
                     // 1 = Domäne, 2 = Privat, 4 = Öffentlich
                     if ((profile & 3) == 0 && (profile & 4) != 0)
-                        teile.Add("Das Netzwerk dieses Rechners ist als „Öffentlich“ eingestuft – die Firewall-Regel gilt nur für Domäne und privates Netz. " +
-                                  "Netzwerk in den Windows-Einstellungen auf „Privat“ stellen.");
+                        teile.Add(Texte.Get(TextId.FwPublicNetwork));
                 }
             }
             catch { }
@@ -681,8 +682,7 @@ namespace ITThemensammler
                         if (name.Length > 0 && !namen.Contains(name)) namen.Add(name);
                     }
                     if (namen.Count > 0)
-                        teile.Add("Zusätzlich ist " + string.Join(", ", namen.ToArray()) + " als Firewall aktiv – dort TCP-Port " +
-                                  port.ToString(CultureInfo.InvariantCulture) + " eingehend freigeben.");
+                        teile.Add(Texte.Get(TextId.FwOtherProduct, string.Join(", ", namen.ToArray()), port.ToString(CultureInfo.InvariantCulture)));
                 }
             }
             catch { }

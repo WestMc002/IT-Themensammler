@@ -145,12 +145,12 @@ namespace ITThemensammler
             Action<string, DialogResult> add = (t, r) => l.Add(new KeyValuePair<string, DialogResult>(t, r));
             switch (buttons)
             {
-                case MessageBoxButtons.OKCancel: add("OK", DialogResult.OK); add("Abbrechen", DialogResult.Cancel); break;
-                case MessageBoxButtons.YesNo: add("Ja", DialogResult.Yes); add("Nein", DialogResult.No); break;
-                case MessageBoxButtons.YesNoCancel: add("Ja", DialogResult.Yes); add("Nein", DialogResult.No); add("Abbrechen", DialogResult.Cancel); break;
-                case MessageBoxButtons.RetryCancel: add("Wiederholen", DialogResult.Retry); add("Abbrechen", DialogResult.Cancel); break;
-                case MessageBoxButtons.AbortRetryIgnore: add("Abbrechen", DialogResult.Abort); add("Wiederholen", DialogResult.Retry); add("Ignorieren", DialogResult.Ignore); break;
-                default: add("OK", DialogResult.OK); break;
+                case MessageBoxButtons.OKCancel: add(Texte.Get(TextId.Ok), DialogResult.OK); add(Texte.Get(TextId.Cancel), DialogResult.Cancel); break;
+                case MessageBoxButtons.YesNo: add(Texte.Get(TextId.Yes), DialogResult.Yes); add(Texte.Get(TextId.No), DialogResult.No); break;
+                case MessageBoxButtons.YesNoCancel: add(Texte.Get(TextId.Yes), DialogResult.Yes); add(Texte.Get(TextId.No), DialogResult.No); add(Texte.Get(TextId.Cancel), DialogResult.Cancel); break;
+                case MessageBoxButtons.RetryCancel: add(Texte.Get(TextId.Retry), DialogResult.Retry); add(Texte.Get(TextId.Cancel), DialogResult.Cancel); break;
+                case MessageBoxButtons.AbortRetryIgnore: add(Texte.Get(TextId.Cancel), DialogResult.Abort); add(Texte.Get(TextId.Retry), DialogResult.Retry); add(Texte.Get(TextId.Ignore), DialogResult.Ignore); break;
+                default: add(Texte.Get(TextId.Ok), DialogResult.OK); break;
             }
             return l;
         }

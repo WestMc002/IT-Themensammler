@@ -44,7 +44,7 @@ namespace ITThemensammler
         public const string ReleasesPage = "https://github.com/" + Repo + "/releases";
         private const string Api = "https://api.github.com/repos/" + Repo + "/releases/latest";
         /// <summary>Kein Fehler: Es gibt noch keine fertige Version (Vorabversionen zählen bei "latest" nicht).</summary>
-        public const string NoRelease = "Auf GitHub ist noch keine fertige Version veröffentlicht.";
+        public static string NoRelease { get { return Texte.Get(TextId.NoReleaseText); } }
 
         /// <summary>
         /// Arbeitsordner für Download, Ergebnis und Marker: im Datenordner, nur für SYSTEM und Administratoren
@@ -59,7 +59,7 @@ namespace ITThemensammler
         {
             Speicher.OrdnerAnlegen();
             Directory.CreateDirectory(Folder);
-            if ((File.GetAttributes(Folder) & FileAttributes.ReparsePoint) != 0) throw new Exception("Der Update-Ordner ist umgeleitet: " + Folder);
+            if ((File.GetAttributes(Folder) & FileAttributes.ReparsePoint) != 0) throw new Exception(Texte.Get(TextId.UpdateFolderRedirected, Folder));
         }
 
         /// <summary>Name des Release-Anhangs, der installiert wird.</summary>
@@ -96,10 +96,10 @@ namespace ITThemensammler
                 var http = ex.Response as HttpWebResponse;
                 if (http != null && http.StatusCode == HttpStatusCode.NotFound) throw new Exception(NoRelease);
                 // kurze Meldung für das Info-Fenster (vor dem Knopf ist wenig Platz), der Originaltext steht hinter "Details"
-                string brief = "Nicht erreichbar.";
-                if (http != null && (int)http.StatusCode == 403) brief = "Zu viele Anfragen.";
-                else if (ex.Status == WebExceptionStatus.NameResolutionFailure || ex.Status == WebExceptionStatus.ConnectFailure) brief = "Keine Verbindung.";
-                else if (ex.Status == WebExceptionStatus.Timeout) brief = "Keine Antwort.";
+                string brief = Texte.Get(TextId.NotReachable);
+                if (http != null && (int)http.StatusCode == 403) brief = Texte.Get(TextId.TooManyRequests);
+                else if (ex.Status == WebExceptionStatus.NameResolutionFailure || ex.Status == WebExceptionStatus.ConnectFailure) brief = Texte.Get(TextId.NoConnection);
+                else if (ex.Status == WebExceptionStatus.Timeout) brief = Texte.Get(TextId.NoResponse);
                 var shown = new Exception(brief);
                 shown.Data["Detail"] = ex.Message;
                 throw shown;
@@ -110,7 +110,7 @@ namespace ITThemensammler
             catch { obj = null; }
             string tag = obj != null && obj.ContainsKey("tag_name") ? obj["tag_name"] as string : null;
             string version = (tag ?? "").TrimStart('v', 'V').Trim();
-            if (obj == null || Parse(version) == null) throw new Exception("Antwort unlesbar.");
+            if (obj == null || Parse(version) == null) throw new Exception(Texte.Get(TextId.UnreadableResponse));
 
             var info = new UpdateInfo { Version = version, Url = ReleasesPage };
             string url = obj.ContainsKey("html_url") ? obj["html_url"] as string : null;
@@ -144,7 +144,7 @@ namespace ITThemensammler
             // kann ohne den privaten Schlüssel keine passende Signatur erzeugen.
             if (manifestUrl == null)
             {
-                info.Problem = "Nicht signiert.";
+                info.Problem = Texte.Get(TextId.Unsigned);
                 info.ProblemDetail = "Im Release fehlt die Signatur (" + wantedManifest + "). IT-Themensammler installiert nur signierte Updates.";
                 return info;
             }
@@ -152,7 +152,7 @@ namespace ITThemensammler
             try { manifest = DownloadSmall(manifestUrl, 8192); }
             catch (Exception ex)
             {
-                info.Problem = "Signatur nicht lesbar.";
+                info.Problem = Texte.Get(TextId.UnreadableSignature);
                 info.ProblemDetail = "Die Signatur konnte nicht geladen werden: " + ex.Message;
                 return info;
             }
@@ -191,7 +191,7 @@ namespace ITThemensammler
         {
             sha = null;
             detail = null;
-            const string Invalid = "Signatur ungültig.";
+            string Invalid = Texte.Get(TextId.InvalidSignature);
             byte[] marker = Encoding.ASCII.GetBytes("\nSignatur=");
             int at = IndexOf(data, marker);
             if (at < 0) { detail = "Im Manifest fehlt die Zeile „Signatur=“."; return Invalid; }
@@ -275,7 +275,7 @@ namespace ITThemensammler
                 while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
                 {
                     ms.Write(buffer, 0, n);
-                    if (ms.Length > max) throw new Exception("Antwort zu groß.");
+                    if (ms.Length > max) throw new Exception(Texte.Get(TextId.ResponseTooLarge));
                 }
                 return ms.ToArray();
             }
@@ -293,7 +293,7 @@ namespace ITThemensammler
             {
                 using (var response = (HttpWebResponse)request.GetResponse())
                 {
-                    if (response.ContentLength > max) throw new Exception("Das Update ist größer als erwartet.");
+                    if (response.ContentLength > max) throw new Exception(Texte.Get(TextId.UpdateLargerThanExpected));
                     long length = response.ContentLength > 0 ? response.ContentLength : max;
                     using (var stream = response.GetResponseStream())
                     using (var fs = new FileStream(file, FileMode.CreateNew, FileAccess.Write))
@@ -304,7 +304,7 @@ namespace ITThemensammler
                         while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
                         {
                             total += n;
-                            if (total > max) throw new Exception("Das Update ist größer als erwartet.");
+                            if (total > max) throw new Exception(Texte.Get(TextId.UpdateLargerThanExpected));
                             fs.Write(buffer, 0, n);
                             int pct = (int)Math.Min(100, total * 100 / length);
                             if (progress != null && pct != last) { last = pct; progress(pct); }
@@ -335,7 +335,7 @@ namespace ITThemensammler
                 while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
                 {
                     ms.Write(buffer, 0, n);
-                    if (ms.Length > max) throw new Exception("Die Datei ist zu groß.");
+                    if (ms.Length > max) throw new Exception(Texte.Get(TextId.FileTooLarge));
                 }
                 return ms.ToArray();
             }
@@ -358,7 +358,7 @@ namespace ITThemensammler
         public static string InstallBlocker()
         {
             if (File.Exists(Path.Combine(Application.StartupPath, "Erstellen.bat")))
-                return "Im Projektordner (mit Erstellen.bat) wird nicht automatisch aktualisiert – dort entsteht die EXE beim Erstellen.";
+                return Texte.Get(TextId.ProjectFolderUpdate);
             bool dienst;
             if (PendingRestore(TargetId(ZielExe(out dienst))) != null) return PendingText;
             return null;
@@ -385,7 +385,7 @@ namespace ITThemensammler
         private const string PendingMarker = "Wiederherstellung-offen";
 
         /// <summary>Kurzmeldung für Anwender: Ein Update wurde nicht abgeschlossen (Technisches steht im Protokoll).</summary>
-        public const string PendingText = "Das letzte Update wurde nicht abgeschlossen.";
+        public static string PendingText { get { return Texte.Get(TextId.PendingUpdate); } }
 
         /// <summary>
         /// Arbeitsordner eines nicht abgeschlossenen Updates für dieses Ziel (null = keiner). Nur lesend: Aufgeräumt wird
@@ -533,8 +533,9 @@ namespace ITThemensammler
             entries = null;
             bool dienst;
             string exe = ZielExe(out dienst);
-            string manual = Path.Combine(Path.GetDirectoryName(exe), ManualName);
-            Func<string, bool> allowed = d => string.Equals(d, exe, StringComparison.OrdinalIgnoreCase) || string.Equals(d, manual, StringComparison.OrdinalIgnoreCase);
+            string manual = Path.Combine(Path.GetDirectoryName(exe), ManualName), manualEn = Path.Combine(Path.GetDirectoryName(exe), ManualEnName);
+            Func<string, bool> allowed = d => string.Equals(d, exe, StringComparison.OrdinalIgnoreCase) || string.Equals(d, manual, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(d, manualEn, StringComparison.OrdinalIgnoreCase);
             if (!ReadMarker(dir)) return false;
             string journal = Path.Combine(dir, "Wiederherstellung.txt");
             if (!File.Exists(journal)) return false;
@@ -651,7 +652,7 @@ namespace ITThemensammler
             // nur erhöht und nur aus geschützten Arbeitsordnern (Abweichung „erhöht immer geschützter Arbeitsordner“)
             if (!IsElevated)
             {
-                MessageBox.Show(owner, Ui.AppName + " läuft ohne Administratorrechte. Bitte das Verwaltungsfenster als Administrator starten.",
+                MessageBox.Show(owner, Texte.Get(TextId.NotElevated, Ui.AppName),
                     Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return false;
             }
@@ -666,15 +667,15 @@ namespace ITThemensammler
             if (dir == null) return false;
             Speicher.Protokoll("Nicht abgeschlossenes Update gefunden: " + dir);
             if (MessageBox.Show(owner,
-                PendingText + "\r\n\r\n" + Ui.AppName + " stellt jetzt die vorherige Version wieder her und startet danach neu.\r\n\r\nJetzt wiederherstellen?",
+                Texte.Get(TextId.ConfirmRestore, PendingText, Ui.AppName),
                 Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
             try
             {
-                if (InProjectFolder(exe)) throw new Exception("Im Projektordner wird nichts zurückgesetzt.");
+                if (InProjectFolder(exe)) throw new Exception(Texte.Get(TextId.ProjectFolderRestore));
                 // nur aus dem eigenen, geschützten Arbeitsordner direkt unter ProgramData
                 string data = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
                 if (!string.Equals(Path.GetDirectoryName(dir), data, StringComparison.OrdinalIgnoreCase) || !Geschuetzt(dir, target))
-                    throw new Exception("Die vorherige Version lässt sich nicht automatisch wiederherstellen. Bitte " + Ui.AppName + " neu herunterladen.");
+                    throw new Exception(Texte.Get(TextId.CannotRestore, Ui.AppName));
                 FolderAnlegen();
                 try { File.Delete(LogFile); } catch { }
                 var vars = new StringBuilder();
@@ -683,6 +684,7 @@ namespace ITThemensammler
                 Var(vars, "Work", dir);
                 Var(vars, "Exe", exe);
                 Var(vars, "ManualName", ManualName);
+                Var(vars, "ManualEnName", ManualEnName);
                 Var(vars, "LockName", LockName);
                 Var(vars, "TargetId", target);
                 Var(vars, "Log", LogFile);
@@ -700,7 +702,7 @@ namespace ITThemensammler
                 try { Process.Start(start); }
                 catch (System.ComponentModel.Win32Exception ex)
                 {
-                    if (ex.NativeErrorCode == 1223) throw new Exception("Wiederherstellung abgebrochen (Administratorrechte nicht erteilt).");
+                    if (ex.NativeErrorCode == 1223) throw new Exception(Texte.Get(TextId.RestoreCancelled));
                     throw;
                 }
                 return true;
@@ -741,7 +743,8 @@ namespace ITThemensammler
         }
 
         /// <summary>Diese Dateien übernimmt das Update aus dem ZIP – sonst nichts.</summary>
-        private const string ExeName = "IT-Themensammler.exe", ManualName = "Liesmich.txt";
+        // Anleitung deutsch und englisch (Readme.txt ab der zweisprachigen Version; fehlt sie im ZIP, bleibt alles wie bisher)
+        private const string ExeName = "IT-Themensammler.exe", ManualName = Texte.AnleitungDeutsch, ManualEnName = Texte.AnleitungEnglisch;
 
         /// <summary>
         /// ausDienst: vom Dienst selbst (automatisches Update) – das Skript beendet und startet nur den Dienst.
@@ -761,7 +764,7 @@ namespace ITThemensammler
                 throw unsigned;
             }
             if (string.IsNullOrEmpty(release.ZipUrl) || string.IsNullOrEmpty(release.Sha256) || release.Manifest == null)
-                throw new Exception("Im Release ist keine passende ZIP-Datei.");
+                throw new Exception(Texte.Get(TextId.NoZip));
             string blocker = InstallBlocker();
             if (blocker != null) throw new Exception(blocker);
             // nur ein Update zur Zeit: von Hand und automatisch teilen sich diese Sperre; sie bleibt nach dem Start des
@@ -785,20 +788,20 @@ namespace ITThemensammler
                 long limit = MaxZip;
                 if (release.ZipSize > 0)
                 {
-                    if (release.ZipSize > MaxZip) throw new Exception("Das Update ist ungewöhnlich groß und wird nicht geladen.");
+                    if (release.ZipSize > MaxZip) throw new Exception(Texte.Get(TextId.TooLargeToDownload));
                     limit = release.ZipSize;
                 }
                 await Task.Run(() => DownloadLimited(release.ZipUrl, zip, limit, progress));
                 if (release.ZipSize > 0 && new FileInfo(zip).Length != release.ZipSize)
                 {
                     try { Directory.Delete(attempt, true); } catch { }
-                    throw new Exception("Download unvollständig.");
+                    throw new Exception(Texte.Get(TextId.IncompleteDownload));
                 }
                 string hash = Sha256(zip);
                 if (hash != release.Sha256)
                 {
                     try { Directory.Delete(attempt, true); } catch { }
-                    var kaputt = new Exception("Download beschädigt.");
+                    var kaputt = new Exception(Texte.Get(TextId.DamagedDownload));
                     kaputt.Data["Detail"] = "Die Prüfsumme (SHA-256) der heruntergeladenen Datei stimmt nicht mit dem signierten Manifest überein.\r\n" +
                                             "Erwartet: " + release.Sha256 + "\r\nErhalten: " + hash;
                     throw kaputt;
@@ -830,6 +833,7 @@ namespace ITThemensammler
                 Var(vars, "Service", dienst ? Dienst.DienstName : "");
                 Var(vars, "ExeName", ExeName);
                 Var(vars, "ManualName", ManualName);
+                Var(vars, "ManualEnName", ManualEnName);
                 vars.Append("$NoStart = $").Append(ausDienst ? "true" : "false").Append("\n");
                 // Skript als Datei im (geschützten) Versuchsordner, auf der Befehlszeile nur Lader, Werte und SHA-256 des
                 // Skripts: Der Lader liest die Datei einmal in den Speicher, prüft die Prüfsumme und führt genau diese Bytes aus.
@@ -846,12 +850,12 @@ namespace ITThemensammler
                 if (!ausDienst && !CanWrite(Path.GetDirectoryName(exe))) start.Verb = "runas";
                 // im Dienst unmittelbar vor dem Start noch einmal prüfen: keine Hintergrundarbeit mehr (Sperre ist gesetzt)
                 if (ausDienst && (!Hintergrund.Gesperrt || Hintergrund.Laufend > 0))
-                    throw new InvalidOperationException("Im Dienst läuft noch ein Abgleich oder eine Aufräumarbeit.");
+                    throw new InvalidOperationException(Texte.Get(TextId.ServiceStillBusy));
                 Process p;
                 try { p = Process.Start(start); }
                 catch (System.ComponentModel.Win32Exception ex)
                 {
-                    if (ex.NativeErrorCode == 1223) throw new Exception("Update abgebrochen (Administratorrechte nicht erteilt).");
+                    if (ex.NativeErrorCode == 1223) throw new Exception(Texte.Get(TextId.UpdateCancelled));
                     throw;
                 }
                 started = true;
@@ -864,7 +868,7 @@ namespace ITThemensammler
         }
 
         private static int _busy;
-        public const string Running = "Ein Update läuft bereits.";
+        public static string Running { get { return Texte.Get(TextId.UpdateAlreadyRunning); } }
 
         /// <summary>Sperre nach einem vorzeitig abgebrochenen Update wieder freigeben (Dienst).</summary>
         internal static void Freigeben() { System.Threading.Interlocked.Exchange(ref _busy, 0); }
@@ -929,10 +933,10 @@ namespace ITThemensammler
         private static ProcessStartInfo PowerShell(string script)
         {
             string ps = PowerShellPfad;
-            if (!File.Exists(ps)) throw new Exception("Windows PowerShell wurde nicht gefunden.");
+            if (!File.Exists(ps)) throw new Exception(Texte.Get(TextId.NoPowerShell));
             string arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " +
                                Convert.ToBase64String(Encoding.Unicode.GetBytes(Compact(script)));
-            if (arguments.Length > 32000) throw new Exception("Das Update-Skript ist zu lang.");
+            if (arguments.Length > 32000) throw new Exception(Texte.Get(TextId.UpdateScriptTooLong));
             return new ProcessStartInfo(ps, arguments)
             {
                 UseShellExecute = true,
@@ -960,7 +964,7 @@ namespace ITThemensammler
             sb.Append('$').Append(name).Append(" = '");
             foreach (char c in value ?? "")
             {
-                if (c == '\n' || c == '\r') throw new Exception("Ungültiger Wert für das Update.");
+                if (c == '\n' || c == '\r') throw new Exception(Texte.Get(TextId.InvalidUpdateValue));
                 sb.Append(c);
                 // PowerShell nimmt auch typografische einfache Anführungszeichen als Begrenzer: verdoppeln
                 if (c == '\'' || c == '\u2018' || c == '\u2019' || c == '\u201A' || c == '\u201B') sb.Append(c);
@@ -1083,7 +1087,7 @@ try {
 
         // Update-Skript (läuft als Administrator bzw. SYSTEM). Davor setzt das Programm: $ProcessId, $Zip, $ZipSize, $Manifest,
         // $Attempt, $Exe, $Version, $Sha256, $AssetName, $MainKey, $ReserveKey, $LockName, $TargetId, $TempRoot, $Log, $Work,
-        // $Service, $ExeName, $ManualName, $NoStart (über den Lader zusätzlich $ScriptFile, $ScriptHash).
+        // $Service, $ExeName, $ManualName, $ManualEnName, $NoStart (über den Lader zusätzlich $ScriptFile, $ScriptHash).
         // Ablauf nach den globalen Vorgaben (Selbst-Update, Schritte 2–6): Sperre, Ende des Verwaltungsfensters abwarten,
         // geschützter Arbeitsordner direkt unter ProgramData, ZIP und Manifest begrenzt hineinkopieren, Signatur und SHA-256
         // dort prüfen, nur IT-Themensammler.exe und Liesmich.txt direkt aus dem Archiv über Hilfsdateien atomar ersetzen,
@@ -1286,6 +1290,8 @@ try {
   $pairs = @(,@($exeEntry, $Exe, 33554432))
   $manualEntry = Find-Entry $ManualName 1048576
   if ($manualEntry) { $pairs += ,@($manualEntry, (Join-Path $target $ManualName), 1048576) }
+  $manualEnEntry = Find-Entry $ManualEnName 1048576
+  if ($manualEnEntry) { $pairs += ,@($manualEnEntry, (Join-Path $target $ManualEnName), 1048576) }
   # unter der Sperre erneut nach offenen Wiederherstellungen fuer dieses Ziel suchen; Treffer oder fehlgeschlagene Pruefung = nichts austauschen
   $open = $null
   try {
@@ -1461,7 +1467,7 @@ try {
 ";
 
         // Wiederherstellung nach einem nicht abgeschlossenen Update (Rückfrage im Verwaltungsfenster, über RepairLoader). Davor
-        // setzt das Programm: $ProcessId, $ProcessStart, $Work, $Exe, $ManualName, $LockName, $TargetId, $Log, $Service.
+        // setzt das Programm: $ProcessId, $ProcessStart, $Work, $Exe, $ManualName, $ManualEnName, $LockName, $TargetId, $Log, $Service.
         // Ablauf nach den globalen Vorgaben (Referenz RDP Pilot 1.56 / WindowGrid 1.67): nie im Projektordner, nur mit
         // Administratorrechten, dieselbe Sperre wie das Update (Merker unter der Sperre erneut prüfen), Arbeitsordner, Merker,
         // Journal, Alt und jede Sicherung müssen geschützt sein (Assert-Protected), Journalformat 2 vor dem ersten
@@ -1542,7 +1548,7 @@ try {
   if (-not (Test-Path -LiteralPath $journal -PathType Leaf)) { throw 'Das Wiederherstellungsjournal fehlt.' }
   Assert-Protected $journal
   if (Test-Path -LiteralPath $altDir) { Assert-Protected $altDir }
-  $allowed = @($Exe, (Join-Path $target $ManualName))
+  $allowed = @($Exe, (Join-Path $target $ManualName), (Join-Path $target $ManualEnName))
   $keywords = '^(Bereit$|Journalformat 2$|Geplant |Vorher |Ersetzt )'
   $lines = Read-Small $journal 65536 'Das Wiederherstellungsjournal'
   if ($lines.Count -lt 2 -or -not $lines[0].StartsWith('IT-Themensammler ') -or -not $lines[0].EndsWith(' - Wiederherstellungsjournal') -or $lines[1] -cne 'Journalformat 2') { throw 'Das Journal ist nicht lesbar.' }
@@ -2170,9 +2176,9 @@ if (-not $noRestart -and -not (Test-OldInstance)) { Start-Process -FilePath $Exe
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             BackColor = Ui.Back;
             Font = new Font("Segoe UI Semibold", 9.5f);
-            Install = new ModernButton("Jetzt aktualisieren", MenuHelper.Download, true, k) { Margin = Padding.Empty };
-            Page = new ModernButton("Release-Seite", MenuHelper.Link, false, k) { Margin = Padding.Empty };
-            Later = new ModernButton("Später", '\0', false, k) { Margin = Padding.Empty };
+            Install = new ModernButton(Texte.Get(TextId.UpdateNow), MenuHelper.Download, true, k) { Margin = Padding.Empty };
+            Page = new ModernButton(Texte.Get(TextId.ReleasePage), MenuHelper.Link, false, k) { Margin = Padding.Empty };
+            Later = new ModernButton(Texte.Get(TextId.Later), '\0', false, k) { Margin = Padding.Empty };
             foreach (var b in new[] { Install, Page, Later })
             {
                 b.HeightUnits = 32;
@@ -2182,6 +2188,17 @@ if (-not $noRestart -and -not (Test-OldInstance)) { Start-Process -FilePath $Exe
         }
 
         protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Invalidate(); }
+
+        private string _voll, _oben, _unten;
+
+        /// <summary>Hinweis "Neue Version x verfügbar – installiert ist y." mit den beiden Zeilen für wenig Platz.</summary>
+        public void Hinweis(string voll, string oben, string unten)
+        {
+            _voll = voll;
+            _oben = oben;
+            _unten = unten;
+            Text = voll;
+        }
 
         /// <summary>Farbe des Fensters hinter der Leiste (für die Ecken außerhalb der abgerundeten Fläche).</summary>
         private Color Hintergrund { get { return Parent != null ? Parent.BackColor : Ui.Back; } }
@@ -2239,12 +2256,9 @@ if (-not $noRestart -and -not (Test-OldInstance)) { Start-Process -FilePath $Exe
             var flags = TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
             int platz = Math.Max(10, right - x);
             // bei wenig Platz zweizeilig: oben fett "Neue Version x", darunter grau "Installiert ist y" (globale Vorgabe)
-            const string Trenner = " verfügbar – installiert ist ";
-            int t = (Text ?? "").IndexOf(Trenner, StringComparison.Ordinal);
-            if (t > 0 && TextRenderer.MeasureText(g, Text, Font, new Size(int.MaxValue, int.MaxValue), flags).Width > platz)
+            if (_voll != null && Text == _voll && TextRenderer.MeasureText(g, Text, Font, new Size(int.MaxValue, int.MaxValue), flags).Width > platz)
             {
-                string oben = Text.Substring(0, t);
-                string unten = "Installiert ist " + Text.Substring(t + Trenner.Length).TrimEnd('.');
+                string oben = _oben, unten = _unten;
                 using (var klein = new Font("Segoe UI", 9f))
                 {
                     int h1 = TextRenderer.MeasureText(g, oben, Font, new Size(int.MaxValue, int.MaxValue), flags).Height;

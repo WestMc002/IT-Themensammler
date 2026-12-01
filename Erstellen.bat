@@ -7,7 +7,7 @@ ECHO #                                     #
 ECHO #  Autor: Guenther Schoder            #
 ECHO #         www.westmc002.de            #
 ECHO #                                     #
-ECHO #  Datum: 09.11.2026 / 30.11.2026     #
+ECHO #  Datum: 09.11.2026 / 02.12.2026     #
 ECHO #######################################
 ECHO.
 
@@ -103,7 +103,7 @@ IF ERRORLEVEL 1 (ECHO Hinweis: Screenshots fehlgeschlagen - siehe Screenshots\Fe
 GOTO :PAKET
 :NOSHOTS
 
-REM Release-Paket fuer GitHub: ZIP (EXE und Liesmich) und signiertes Manifest im Ordner
+REM Release-Paket fuer GitHub: ZIP (EXE, Liesmich.txt und Readme.txt) und signiertes Manifest im Ordner
 REM Release (Schluessel und Skript in ..\Signatur). Nach Screenshots (J) ohne weitere
 REM Frage, sonst nur auf Nachfrage: ohne Antwort nach 10 Sekunden Nein, bei /nopause
 REM nie. Ein aelteres Paket wird ersetzt.
@@ -118,7 +118,7 @@ SET "PAKETDIR=%CD%\Release"
 SET "PAKETNAME=%NAME: =-%-%VER%.zip"
 IF EXIST "%PAKETDIR%\" DEL /F /Q "%PAKETDIR%\*.*" >NUL 2>&1
 IF NOT EXIST "%PAKETDIR%\" MKDIR "%PAKETDIR%"
-powershell -NoProfile -Command "Compress-Archive -LiteralPath '%EXE%','Liesmich.txt' -DestinationPath '%PAKETDIR%\%PAKETNAME%' -Force"
+powershell -NoProfile -Command "Compress-Archive -LiteralPath '%EXE%','Liesmich.txt','Readme.txt' -DestinationPath '%PAKETDIR%\%PAKETNAME%' -Force"
 IF ERRORLEVEL 1 GOTO :ERR_PAKET
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\Signatur\Signieren.ps1" -Programm "%NAME%" -Version "%VER%" -Paket "%PAKETDIR%\%PAKETNAME%"
 IF ERRORLEVEL 1 GOTO :ERR_PAKET
