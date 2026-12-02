@@ -340,6 +340,8 @@ aktualisieren". Das ZIP enthält dafür im Ordner "Update-von-1.22" eine Kopie
 der EXE unter dem früheren Namen (nur für das Update älterer Versionen).
 
 Versionen
+1.45  Ohne Programmänderungen gegenüber 1.43, für den Test des Updates; mit
+      diesem Update kommt die englische Anleitung Readme.txt auf den Server
 1.43  Verwaltungsfenster und Weboberfläche auf Deutsch und Englisch: Einstellung
       "Sprache" (Automatisch, Deutsch, English) in der Karte "Webserver";
       automatisch nach der Windows-Anzeigesprache bzw. der Sprache des
