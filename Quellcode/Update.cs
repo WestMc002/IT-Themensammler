@@ -2000,6 +2000,8 @@ if (-not $noRestart -and -not (Test-OldInstance)) { Start-Process -FilePath $Exe
         public readonly string Title, Detail;
         /// <summary>Technischer Originaltext eines Fehlers für "Details" (kann fehlen).</summary>
         public string More;
+        /// <summary>Tooltip der zweiten Zeile, wenn er vom Text abweicht (z. B. Datum der letzten Prüfung bei "Automatische Prüfung aus").</summary>
+        public string Tip;
         public UpdateStatus(UpdateKind kind, string title, string detail) { Kind = kind; Title = title; Detail = detail ?? ""; }
     }
 

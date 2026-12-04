@@ -1039,8 +1039,9 @@ namespace ITThemensammler
             {
                 // Updates-Zeilen im gleichen Raster wie die Zeilen darüber (globale Vorgabe, Referenz: Dock Pilot)
                 int uy = card.Padding.Top + table.Height;
-                bool autoInstallRow = updates.AutoInstall != null && updates.SetAutoInstall != null;
-                card.Height = uy + S(49) + S(32) + (autoInstallRow ? S(32) : 0) + card.Padding.Bottom;
+                // die Karte endet nach der Zeile "Updates"; "Automatisch prüfen" und "Automatisch aktualisieren" stehen
+                // in den Einstellungen (Karte "Updates" im Verwaltungsfenster)
+                card.Height = uy + S(49) + card.Padding.Bottom;
                 AddUpdateRows(card, uy, updates);
             }
             Controls.Add(card);
@@ -1090,7 +1091,7 @@ namespace ITThemensammler
         /// Zeile "Updates" (globale Vorgabe, Referenz: Dock Pilot): Symbol, Überschrift und zweite Zeile im Raster der
         /// Zeilen darüber, rechts ein Knopf neben beiden Zeilen ("Jetzt prüfen", "Aktualisieren" bzw. "Release-Seite").
         /// Bei Fehlern eine Kurzmeldung mit "Details", das den technischen Originaltext in der Karte aufklappt.
-        /// Zwei Zeilenabstände tiefer der Schalter "Automatisch prüfen". uy = Beginn der Zeile in der Karte.
+        /// Die Schalter "Automatisch prüfen" und "Automatisch aktualisieren" stehen in den Einstellungen. uy = Beginn der Zeile in der Karte.
         /// </summary>
         private void AddUpdateRows(CardPanel card, int uy, UpdateHooks updates)
         {
@@ -1178,7 +1179,7 @@ namespace ITThemensammler
                 title.Text = st.Title;
                 title.ForeColor = st.Kind == UpdateKind.Available ? Ui.AccentText : st.Kind == UpdateKind.Checking ? Ui.Muted : Ui.Text;
                 detail.Text = st.Detail;
-                tip.SetToolTip(detail, st.Detail);
+                tip.SetToolTip(detail, string.IsNullOrEmpty(st.Tip) ? st.Detail : st.Tip);
                 tip.SetToolTip(title, st.Title);
                 bool available = st.Kind == UpdateKind.Available;
                 bool canInstall = available && updates.CanInstall != null && updates.CanInstall();
@@ -1226,61 +1227,7 @@ namespace ITThemensammler
             };
             page.Click += (s, e) => { if (updates.OpenPage != null) updates.OpenPage(); };
 
-            // Automatisch prüfen: zwei Zeilenabstände unter "Updates", Text bündig mit den Werten, Schalter rechts
-            int ay = uy + S(49);
-            var auto = new ModernCheck("", k) { Checked = updates.Auto(), BackColor = Ui.Card };
-            auto.Bounds = new Rectangle(right - S(46), ay, S(46), S(32));
-            auto.CheckedChanged += (s, e) => updates.SetAuto(auto.Checked);
-            card.Controls.Add(auto);
-            var autoText = new Label
-            {
-                Text = Texte.Get(TextId.CheckAutomatically),
-                ForeColor = Ui.Text,
-                BackColor = Ui.Card,
-                TextAlign = ContentAlignment.MiddleLeft,
-                AutoEllipsis = true,
-                Cursor = Cursors.Hand,
-                Bounds = new Rectangle(x0, ay, auto.Left - S(8) - x0, S(32))
-            };
-            autoText.Click += (s, e) => auto.Checked = !auto.Checked;
-            card.Controls.Add(autoText);
-
-            // Automatisch aktualisieren: direkt darunter, nur bedienbar, wenn "Automatisch prüfen" an ist
-            ModernCheck inst = null;
-            Label instText = null;
-            if (updates.AutoInstall != null && updates.SetAutoInstall != null)
-            {
-                int iy = ay + S(32);
-                inst = new ModernCheck("", k) { Checked = updates.AutoInstall(), BackColor = Ui.Card };
-                inst.Bounds = new Rectangle(right - S(46), iy, S(46), S(32));
-                inst.CheckedChanged += (s, e) => updates.SetAutoInstall(inst.Checked);
-                card.Controls.Add(inst);
-                instText = new Label
-                {
-                    Text = Texte.Get(TextId.UpdateAutomatically),
-                    BackColor = Ui.Card,
-                    TextAlign = ContentAlignment.MiddleLeft,
-                    AutoEllipsis = true,
-                    Cursor = Cursors.Hand,
-                    Bounds = new Rectangle(x0, iy, inst.Left - S(8) - x0, S(32))
-                };
-                instText.Click += (s, e) => { if (inst.Enabled) inst.Checked = !inst.Checked; };
-                card.Controls.Add(instText);
-                string instTip = Texte.Get(TextId.AutoUpdateTip, AppInfo.Name);
-                tip.SetToolTip(inst, instTip);
-                tip.SetToolTip(instText, instTip);
-                Action dim = () =>
-                {
-                    inst.Enabled = auto.Checked;
-                    instText.ForeColor = auto.Checked ? Ui.Text : Ui.Disabled;
-                    instText.Cursor = auto.Checked ? Cursors.Hand : Cursors.Default;
-                    inst.Invalidate();
-                };
-                auto.CheckedChanged += (s, e) => dim();
-                dim();
-            }
-
-            // "Details" auf-/zuklappen: "Automatisch prüfen", die Karte, alles darunter und das Fenster rücken um die Feldhöhe
+            // "Details" auf-/zuklappen: die Karte, alles darunter und das Fenster rücken um die Feldhöhe
             bool expanded = false;
             int grown = 0;
             expand = open =>
@@ -1300,9 +1247,6 @@ namespace ITThemensammler
                 moreFrame.Visible = open;
                 more.Text = open ? Texte.Get(TextId.ShowLess) : Texte.Get(TextId.Details);
                 more.Width = TextRenderer.MeasureText(more.Text, more.Font).Width + S(2);
-                auto.Top += d;
-                autoText.Top += d;
-                if (inst != null) { inst.Top += d; instText.Top += d; }
                 card.Height += d;
                 foreach (Control c in Controls)
                     if (c != card && c.Top > card.Top) c.Top += d;

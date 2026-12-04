@@ -96,7 +96,7 @@ namespace ITThemensammler
                     string fehler = "Fehler: " + ex.Message;
                     Speicher.EinstellungenAendern(x => x.adErgebnis = fehler);
                     Speicher.Fehler("AD-Abgleich (" + anlass + ")", ex);
-                    Ereignis.Schreiben(Ereignis.AdFehler, EventLogEntryType.Warning, "Der Abgleich der Benutzer mit dem Active Directory ist fehlgeschlagen: " + ex.Message);
+                    Ereignis.Schreiben(Ereignis.AdFehler, EventLogEntryType.Warning, TextId.EvAdError, ex.Message);
                     throw;
                 }
 

@@ -340,6 +340,7 @@ namespace ITThemensammler
         public const char Menu = '\uE700';
         public const char Pin = '\uE718';
         public const char Unpin = '\uE77A';
+        public const char ResetSize = '\uE73F';
 
         internal static string IconFont()
         {

@@ -262,7 +262,7 @@ namespace ITThemensammler
             {
                 Speicher.Fehler("Fehler bei " + ctx.Request.HttpMethod + " " + pfad, ex);
                 Ereignis.Schreiben(Ereignis.Anfragefehler, System.Diagnostics.EventLogEntryType.Warning,
-                    "Fehler bei " + ctx.Request.HttpMethod + " " + pfad + ": " + ex.Message + " (Einzelheiten in Fehler.log)");
+                    TextId.EvRequestError, ctx.Request.HttpMethod, pfad, ex.Message);
                 try { Antworten(ctx, 500, new { fehler = Texte.Get(TextId.WebInternalError) }); } catch { }
             }
         }
@@ -895,7 +895,7 @@ namespace ITThemensammler
             {
                 fehler = "Daten nicht lesbar: " + ex.Message;
                 Speicher.Fehler("Status: Daten nicht lesbar", ex);
-                Ereignis.Schreiben(Ereignis.Datenfehler, System.Diagnostics.EventLogEntryType.Error, "daten.json bzw. einstellungen.json ist nicht lesbar: " + ex.Message);
+                Ereignis.Schreiben(Ereignis.Datenfehler, System.Diagnostics.EventLogEntryType.Error, TextId.EvDataError, ex.Message);
             }
             bool ok = fehler.Length == 0;
             Antworten(ctx, ok ? 200 : 503, new

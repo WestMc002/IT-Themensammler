@@ -528,6 +528,7 @@ async function domaeneAnmelden() {
   try {
     a = await fetch("/api/domaene", { method: "POST", headers: { "X-Themensammler": "1", "X-Sprache": SPRACHE }, credentials: "same-origin", cache: "no-store" });
   } catch (e) {
+    console.error(e);
     domaeneFehler = tx("serverUnreachable");
     return false;
   }
@@ -556,7 +557,8 @@ async function domaeneAutomatisch() {
 }
 
 async function neuLaden() {
-  try { await senden("/api/daten"); } catch (e) { /* Warnung ist schon gesetzt */ }
+  // Netzwerkfehler: die Warnung ist schon gesetzt; Skriptfehler beim Zeichnen nicht verschlucken
+  try { await senden("/api/daten"); } catch (e) { console.error(e); }
 }
 
 function merken(k, v) { try { localStorage.setItem("themen." + k, v); } catch (e) { } }

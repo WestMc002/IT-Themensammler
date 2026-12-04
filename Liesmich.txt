@@ -42,7 +42,7 @@ C:\Program Files – die Daten bleiben erhalten.
 
 Sprache
 Verwaltungsfenster und Weboberfläche gibt es auf Deutsch und Englisch. Die
-Einstellung steht im Verwaltungsfenster in der Karte "Webserver" unter
+Einstellung steht im Verwaltungsfenster in der Karte "Allgemein" unter
 "Sprache" (mit "Speichern" übernommen):
 - "Automatisch" (Standard): Das Verwaltungsfenster folgt der Anzeigesprache
   von Windows, die Weboberfläche der Sprache des Browsers (jeweils Deutsch bei
@@ -67,7 +67,8 @@ Administratoren und SYSTEM lesbar):
   Protokoll.log        Anmeldungen und Änderungen (wer, was, wann)
   Fehler.log           Fehler mit Einzelheiten
 Den Ordner in die Datensicherung des Kunden aufnehmen.
-Daten übernehmen: Verwaltungsfenster › Daten › "Daten übernehmen …"
+Daten übernehmen: Verwaltungsfenster › Sichern und Wiederherstellen ›
+"Daten übernehmen" › "Übernehmen …"
 - Excel-Liste (.xlsm bzw. .xlsx, bisherige Themenliste):
   Blatt "Anfragen" ab Zeile 3 (Standort, Benutzer, Wunschtermin, Problem,
   Erledigt, Datum) und Blatt "Daten" (Standorte, Benutzer, Termine). Die Themen
@@ -262,7 +263,9 @@ Termins) für den Vor-Ort-Termin.
     1101  Warnung      Fehler bei einer Anfrage (Einzelheiten in Fehler.log)
     1102  Fehler       daten.json bzw. einstellungen.json nicht lesbar
     1103  Warnung      Abgleich der Benutzer mit dem Active Directory fehlgeschlagen
-  Warnungen und Fehler gleicher ID höchstens alle 10 Minuten.
+  Warnungen und Fehler gleicher ID höchstens alle 10 Minuten. Jeder Eintrag
+  steht in beiden Sprachen, Deutsch zuerst, darunter Englisch, unabhängig von
+  der Einstellung "Sprache".
 - Zusätzlich im Überwachungsprogramm: Dienst "ITThemensammler" läuft.
 - Fällt der Dienst aus, startet Windows ihn neu (nach 1, 1 und 5 Minuten).
 
@@ -276,10 +279,13 @@ Updates
   verfügbar".
 - Das Verwaltungsfenster zeigt bei einer neuen Version oben die Leiste "Neue
   Version x verfügbar" mit "Jetzt aktualisieren", "Release-Seite" und
-  "Später". Im Info-Fenster (Klick auf die Version) stehen Stand und letzte
-  Prüfung, "Jetzt prüfen" und die Schalter "Automatisch prüfen" und
-  "Automatisch aktualisieren" (gelten auch für den Dienst). Ist die Prüfung
-  nicht möglich, steht dort eine kurze Meldung (z. B. "Keine Verbindung.");
+  "Später". Die Schalter "Automatisch prüfen" und "Automatisch
+  aktualisieren" stehen im Verwaltungsfenster in der Karte "Updates" (mit
+  "Speichern" übernommen, gelten auch für den Dienst). Im Info-Fenster (Klick
+  auf die Version) stehen Stand und letzte Prüfung sowie "Jetzt prüfen"; ist
+  die automatische Prüfung aus, steht dort "Automatische Prüfung aus" (das
+  Datum der letzten Prüfung im Tooltip). Ist die Prüfung nicht möglich, steht
+  dort eine kurze Meldung (z. B. "Keine Verbindung.");
   "Details" klappt den genauen Fehlertext auf, der sich markieren und
   kopieren lässt.
 - "Automatisch aktualisieren" (Standard: aus, nur zusammen mit "Automatisch
@@ -340,6 +346,15 @@ aktualisieren". Das ZIP enthält dafür im Ordner "Update-von-1.22" eine Kopie
 der EXE unter dem früheren Namen (nur für das Update älterer Versionen).
 
 Versionen
+1.46  Einträge in der Windows-Ereignisanzeige in beiden Sprachen (Deutsch,
+      darunter Englisch), Ereignis-IDs unverändert; Verwaltungsfenster neu
+      geordnet: Karten Allgemein (Sprache), Dienst, Webserver, Zugriff von
+      außen, Admin-Konten, Fenster, Updates, Sichern und Wiederherstellen,
+      jede Einstellung als Zeile mit Erklärung, "Speichern" unten; "Automatisch
+      prüfen" und "Automatisch aktualisieren" in der Karte "Updates" statt im
+      Info-Fenster; das Fenster merkt sich Höhe und Bildschirm und startet
+      mittig, "Standardgröße wiederherstellen" in der Karte "Fenster"; nach
+      "Später" in der Hinweisleiste wird das Fenster wieder kleiner
 1.45  Ohne Programmänderungen gegenüber 1.43, für den Test des Updates; mit
       diesem Update kommt die englische Anleitung Readme.txt auf den Server
 1.43  Verwaltungsfenster und Weboberfläche auf Deutsch und Englisch: Einstellung

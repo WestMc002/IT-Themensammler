@@ -50,7 +50,6 @@ namespace ITThemensammler
         private readonly Label _fwHint;
         private int _fwPort = -1;
         // Sprache des Fensters und der Weboberfläche (Automatisch / Deutsch / English), ebenfalls erst mit "Speichern"
-        private readonly Label _spracheLabel, _spracheHint;
         private readonly ModernButton _spracheKnopf;
         private Sprache _sprache = Sprache.Auto;
         /// <summary>Sprache gespeichert: Fenster schließen und in der neuen Sprache wieder öffnen (Program.Main).</summary>
@@ -70,9 +69,30 @@ namespace ITThemensammler
         private readonly ModernButton _btnAddAccount;
         private readonly List<Control> _accountRows = new List<Control>();
 
-        // Daten
+        // Sichern und Wiederherstellen
         private readonly CardPanel _cardData;
         private readonly Label _dataInfo;
+
+        // Einheitliche Anordnung der Einstellungen (globale Vorgabe, Referenz: Wake on LAN 1.91): Karten Allgemein,
+        // Fachkarten, Fenster, Updates, Sichern und Wiederherstellen; jede Einstellung als Zeile mit Titel, grauer
+        // Erklärung und Bedienelement rechts
+        private readonly CardPanel _cardGeneral, _cardWindow, _cardUpdates;
+        private readonly ModernCheck _updAuto, _updInstall;
+        private sealed class RowRef
+        {
+            public CardPanel Card;
+            public Label Title, Desc;
+            public Control Right;
+        }
+        private readonly List<RowRef> _rows = new List<RowRef>();
+
+        // Fenstergröße und -position (globale Vorgabe): nur die Höhe ist veränderbar; gemerkt werden Höhe und Bildschirm
+        private const string FensterSchluessel = @"Software\IT-Themensammler\Fenster";
+        private const int LayoutVersion = 1;
+        private readonly Timer _sizeTimer = new Timer { Interval = 1000 };
+        private bool _sizeReady;
+        private int _barGrow;   // um so viel ist das Fenster für die Hinweisleiste gewachsen
+        private int _rahmen;    // Höhe von Titelleiste und Rand (Fensterhöhe minus Innenhöhe)
 
         // Update-Prüfung (globale Vorgabe "Updates", Vorlage: Wake on LAN)
         private readonly Timer _updateTimer = new Timer { Interval = 15000 };
@@ -157,37 +177,24 @@ namespace ITThemensammler
 
             // ---------- Karte Webserver ----------
             _cardServer = new CardPanel(k) { Title = Texte.Get(TextId.CardWebServer) };
-            var portLabel = new Label { Text = Texte.Get(TextId.Port), AutoSize = true, Location = new Point(S(20), S(54)), ForeColor = Ui.Text, BackColor = Ui.Card };
-            _port = new ModernTextBox(k) { Location = new Point(S(120), S(47)), Width = S(110) };
+            _port = new ModernTextBox(k) { Width = S(110) };
             _port.Box.MaxLength = 5;
             _port.Box.TextChanged += (s, e) => { _error.Text = ""; GeaendertAnzeigen(); };
-            var portHint = new Label
-            {
-                Text = Texte.Get(TextId.PortHint),
-                Location = new Point(S(20), S(92)),
-                ForeColor = Ui.Muted,
-                BackColor = Ui.Card,
-                UseMnemonic = false
-            };
-            _cardServer.Controls.Add(portLabel);
-            _cardServer.Controls.Add(_port);
-            _cardServer.Controls.Add(portHint);
-            _cardServer.Tag = portHint;
+            AddRow(_cardServer, Texte.Get(TextId.PortTitle), Texte.Get(TextId.PortHint), _port);
             // Hinweis zur Firewall (Netz „Öffentlich“, weitere Firewall), nur wenn es einen gibt
             _fwHint = new Label { ForeColor = Ui.Yellow, BackColor = Ui.Card, UseMnemonic = false, Visible = false };
             _cardServer.Controls.Add(_fwHint);
-            _spracheLabel = new Label { Text = Texte.Get(TextId.Language), AutoSize = true, ForeColor = Ui.Text, BackColor = Ui.Card, UseMnemonic = false };
+
+            // ---------- Karte Allgemein (Sprache) ----------
+            _cardGeneral = new CardPanel(k) { Title = Texte.Get(TextId.CardGeneral) };
             _spracheKnopf = new ModernButton(SpracheText(Sprache.Auto), '\0', false, k) { DropDown = true, FixedWidth = S(260) };
             _spracheKnopf.UpdateSize();
             _spracheKnopf.Click += (s, e) => SpracheMenue();
-            _spracheHint = new Label { Text = Texte.Get(TextId.LanguageHint), ForeColor = Ui.Muted, BackColor = Ui.Card, UseMnemonic = false };
-            _cardServer.Controls.Add(_spracheLabel);
-            _cardServer.Controls.Add(_spracheKnopf);
-            _cardServer.Controls.Add(_spracheHint);
+            AddRow(_cardGeneral, Texte.Get(TextId.Language), Texte.Get(TextId.LanguageHint), _spracheKnopf);
 
             // ---------- Karte Zugriff von außen (Microsoft 365) ----------
             _cardProxy = new CardPanel(k) { Title = Texte.Get(TextId.CardProxy) };
-            _proxyAn = new ModernCheck(Texte.Get(TextId.ProxyOn), k) { BackColor = Ui.Card, ForeColor = Ui.Text };
+            _proxyAn = new ModernCheck("", k) { Width = S(46), BackColor = Ui.Card, ForeColor = Ui.Text };
             _proxyAn.CheckedChanged += (s, e) => { ProxyFelderSchalten(); _error.Text = ""; GeaendertAnzeigen(); };
             _proxyPort = new ModernTextBox(k) { Width = S(110) };
             _proxyPort.Box.MaxLength = 5;
@@ -201,16 +208,9 @@ namespace ITThemensammler
                 t.Box.TextChanged += (s, e) => { _error.Text = ""; GeaendertAnzeigen(); };
             _proxyLabels = new[] { Texte.Get(TextId.Port), Texte.Get(TextId.ProxyConnector), Texte.Get(TextId.ProxyHeaderUpn), Texte.Get(TextId.ProxyHeaderName) }
                 .Select(t => new Label { Text = t, AutoSize = true, ForeColor = Ui.Text, BackColor = Ui.Card, UseMnemonic = false }).ToArray();
-            _proxyHint = new Label
-            {
-                Text = Texte.Get(TextId.ProxyHint),
-                ForeColor = Ui.Muted,
-                BackColor = Ui.Card,
-                UseMnemonic = false
-            };
-            _cardProxy.Controls.Add(_proxyAn);
+            _proxyHint = AddRow(_cardProxy, Texte.Get(TextId.ProxyOn), Texte.Get(TextId.ProxyHint), _proxyAn).Desc;
             foreach (Control c in _proxyLabels) _cardProxy.Controls.Add(c);
-            foreach (Control c in new Control[] { _proxyPort, _proxyIps, _kopfUpn, _kopfName, _proxyHint }) _cardProxy.Controls.Add(c);
+            foreach (Control c in new Control[] { _proxyPort, _proxyIps, _kopfUpn, _kopfName }) _cardProxy.Controls.Add(c);
             _tip.SetToolTip(_proxyIps, Texte.Get(TextId.ProxyIpsTip));
 
             _save = new ModernButton(Texte.Get(TextId.Save), '\0', true, k);
@@ -226,21 +226,33 @@ namespace ITThemensammler
             _btnAddAccount.Click += (s, e) => KontoBearbeiten(null);
             _cardAccounts.Controls.Add(_btnAddAccount);
 
-            // ---------- Karte Daten ----------
-            _cardData = new CardPanel(k) { Title = Texte.Get(TextId.CardData) };
-            _dataInfo = new Label { Location = new Point(S(20), S(48)), ForeColor = Ui.Text, BackColor = Ui.Card, AutoEllipsis = true, UseMnemonic = false };
-            var openFolder = new ModernButton(Texte.Get(TextId.OpenDataFolder), MenuHelper.Folder, false, k);
-            openFolder.Click += (s, e) => Ui.Open(Speicher.Ordner);
-            var import = new ModernButton(Texte.Get(TextId.ImportData), MenuHelper.Open, false, k);
-            import.Click += (s, e) => Importieren();
-            _tip.SetToolTip(import, Texte.Get(TextId.ImportDataTip));
-            openFolder.Location = new Point(S(20), S(108));
-            import.Location = new Point(openFolder.Right + S(10), S(108));
-            _cardData.Controls.Add(_dataInfo);
-            _cardData.Controls.Add(openFolder);
-            _cardData.Controls.Add(import);
-            _cardData.Height = S(108) + openFolder.Height + S(20);
+            // ---------- Karte Fenster ----------
+            _cardWindow = new CardPanel(k) { Title = Texte.Get(TextId.CardWindow) };
+            var resetSize = new ModernButton(Texte.Get(TextId.RestoreButton), MenuHelper.ResetSize, false, k);
+            resetSize.Click += (s, e) => Standardgroesse();
+            AddRow(_cardWindow, Texte.Get(TextId.DefaultSizeTitle), Texte.Get(TextId.DefaultSizeHint), resetSize);
 
+            // ---------- Karte Updates (erst mit "Speichern"; nicht mehr im Info-Fenster) ----------
+            _cardUpdates = new CardPanel(k) { Title = Texte.Get(TextId.Updates) };
+            _updAuto = new ModernCheck("", k) { Width = S(46), BackColor = Ui.Card };
+            _updInstall = new ModernCheck("", k) { Width = S(46), BackColor = Ui.Card };
+            AddRow(_cardUpdates, Texte.Get(TextId.CheckAutomatically), Texte.Get(TextId.CheckAutoHint), _updAuto);
+            AddRow(_cardUpdates, Texte.Get(TextId.UpdateAutomatically), Texte.Get(TextId.AutoUpdateTip, AppInfo.Name), _updInstall);
+            _updAuto.CheckedChanged += (s, e) => { _updInstall.Enabled = _updAuto.Checked; _updInstall.Invalidate(); _error.Text = ""; GeaendertAnzeigen(); };
+            _updInstall.CheckedChanged += (s, e) => { _error.Text = ""; GeaendertAnzeigen(); };
+
+            // ---------- Karte Sichern und Wiederherstellen ----------
+            _cardData = new CardPanel(k) { Title = Texte.Get(TextId.CardBackup) };
+            _dataInfo = new Label { Location = new Point(S(20), S(48)), ForeColor = Ui.Text, BackColor = Ui.Card, AutoEllipsis = true, UseMnemonic = false };
+            _cardData.Controls.Add(_dataInfo);
+            var openFolder = new ModernButton(Texte.Get(TextId.OpenButton), MenuHelper.Folder, false, k);
+            openFolder.Click += (s, e) => Ui.Open(Speicher.Ordner);
+            AddRow(_cardData, Texte.Get(TextId.OpenDataFolder), Texte.Get(TextId.DataFolderHint), openFolder);
+            var import = new ModernButton(Texte.Get(TextId.ImportButton), MenuHelper.Open, false, k);
+            import.Click += (s, e) => Importieren();
+            AddRow(_cardData, Texte.Get(TextId.ImportData).TrimEnd(' ', '…'), Texte.Get(TextId.ImportDataTip) + ".", import);
+
+            _body.Controls.Add(_cardGeneral);
             _body.Controls.Add(_cardService);
             _body.Controls.Add(_cardServer);
             _body.Controls.Add(_cardProxy);
@@ -248,6 +260,8 @@ namespace ITThemensammler
             _body.Controls.Add(_cancel);
             _body.Controls.Add(_error);
             _body.Controls.Add(_cardAccounts);
+            _body.Controls.Add(_cardWindow);
+            _body.Controls.Add(_cardUpdates);
             _body.Controls.Add(_cardData);
 
             // Hinweisleiste "Neue Version verfügbar" unter dem Kopf, bündig mit den Karten
@@ -282,6 +296,11 @@ namespace ITThemensammler
             Anordnen();
 
             _timer.Tick += (s, e) => { ZustandAnzeigen(); };
+            // Fenstergröße und Bildschirm etwa 1 s nach dem Ziehen merken
+            _sizeTimer.Tick += (s, e) => { _sizeTimer.Stop(); FensterSpeichern(); };
+            ResizeEnd += (s, e) => FensterGeaendert();
+            LocationChanged += (s, e) => FensterGeaendert();
+            SizeChanged += (s, e) => FensterGeaendert();
             _timer.Start();
             if (!Demo.Active)
             {
@@ -300,7 +319,11 @@ namespace ITThemensammler
             // (Höhe 0 bei MaximumSize heißt bei Fenstern nicht "unbegrenzt", sondern klappt das Fenster zusammen)
             MaximumSize = new Size(Width, Math.Max(SystemInformation.VirtualScreen.Height, Height) * 2);
             MinimumSize = new Size(Width, Math.Min(S(520), Height));
-            Ui.CenterOnScreen(this);
+            _rahmen = Height - ClientSize.Height;
+            // Höhe und Bildschirm vom letzten Mal (der Screenshot-Modus nimmt immer die Standardgröße)
+            if (Demo.Active) Ui.CenterOnScreen(this);
+            else FensterLaden();
+            _sizeReady = true;
             FirewallHinweisAktualisieren(_gespeicherterPort); // im Konstruktor gab es noch kein Fenster-Handle
             if (Speicher.EinstellungenLesen().konten.Count == 0)
                 Meldung(Texte.Get(TextId.NoAdminYet), false);
@@ -334,6 +357,8 @@ namespace ITThemensammler
             _timer.Stop();
             _updateTimer.Stop();
             _autoUpdateTimer.Stop();
+            _sizeTimer.Stop();
+            FensterSpeichern(); // auch vor dem Neustart für ein Update und beim Neuaufbau in einer anderen Sprache
             TestBeenden();
             base.OnFormClosing(e);
         }
@@ -346,6 +371,11 @@ namespace ITThemensammler
             int x = S(28), y = S(4);
             int w = ClientSize.Width - 2 * S(28) - SystemInformation.VerticalScrollBarWidth;
             var scroll = _body.AutoScrollPosition;
+
+            // Allgemein (Sprache)
+            _cardGeneral.SetBounds(x + scroll.X, y + scroll.Y, w, 0);
+            _cardGeneral.Height = LayoutRows(_cardGeneral, w, S(46)) + S(10);
+            y += _cardGeneral.Height + S(16);
 
             // Dienst
             _cardService.SetBounds(x + scroll.X, y + scroll.Y, w, 0);
@@ -362,30 +392,21 @@ namespace ITThemensammler
             _cardService.Height = by + _btnInstall.Height + S(20);
             y += _cardService.Height + S(16);
 
-            // Webserver mit Speichern/Abbrechen darunter
+            // Webserver: Zeile "Port", darunter ggf. der Firewall-Hinweis
             _cardServer.SetBounds(x + scroll.X, y + scroll.Y, w, 0);
-            var hint = (Label)_cardServer.Tag;
-            hint.Width = w - S(40);
-            hint.Height = TextRenderer.MeasureText(hint.Text, hint.Font, new Size(hint.Width, 0), TextFormatFlags.WordBreak).Height + S(4);
-            int serverBottom = hint.Bottom;
+            int serverBottom = LayoutRows(_cardServer, w, S(46));
             if (_fwHint.Visible)
             {
-                _fwHint.SetBounds(hint.Left, hint.Bottom + S(6), hint.Width,
-                    TextRenderer.MeasureText(_fwHint.Text, _fwHint.Font, new Size(hint.Width, 0), TextFormatFlags.WordBreak).Height + S(4));
-                serverBottom = _fwHint.Bottom;
+                _fwHint.SetBounds(S(20), serverBottom + S(2), w - S(40),
+                    TextRenderer.MeasureText(_fwHint.Text, _fwHint.Font, new Size(w - S(40), 0), TextFormatFlags.WordBreak).Height + S(4));
+                serverBottom = _fwHint.Bottom + S(6);
             }
-            _spracheKnopf.Location = new Point(S(120), serverBottom + S(16));
-            _spracheLabel.Location = new Point(S(20), _spracheKnopf.Top + (_spracheKnopf.Height - _spracheLabel.Height) / 2);
-            _spracheHint.SetBounds(hint.Left, _spracheKnopf.Bottom + S(8), hint.Width,
-                TextRenderer.MeasureText(_spracheHint.Text, _spracheHint.Font, new Size(hint.Width, 0), TextFormatFlags.WordBreak).Height + S(4));
-            serverBottom = _spracheHint.Bottom;
-            _cardServer.Height = serverBottom + S(18);
+            _cardServer.Height = serverBottom + S(10);
             y += _cardServer.Height + S(16);
 
-            // Zugriff von außen (Microsoft 365)
+            // Zugriff von außen (Microsoft 365): Schalter als Zeile, darunter die Felder (Beschriftung links, Feld rechts)
             _cardProxy.SetBounds(x + scroll.X, y + scroll.Y, w, 0);
-            _proxyAn.Location = new Point(S(20), S(44));
-            int py = S(44) + _proxyAn.Height + S(10);
+            int py = LayoutRows(_cardProxy, w, S(46)) + S(6);
             var felder = new[] { _proxyPort, _proxyIps, _kopfUpn, _kopfName };
             for (int i = 0; i < felder.Length; i++)
             {
@@ -394,15 +415,8 @@ namespace ITThemensammler
                 if (felder[i] == _proxyIps) felder[i].Width = Math.Max(S(200), w - S(220));
                 py += felder[i].Height + S(10);
             }
-            _proxyHint.SetBounds(S(20), py + S(2), w - S(40), 0);
-            _proxyHint.Height = TextRenderer.MeasureText(_proxyHint.Text, _proxyHint.Font, new Size(_proxyHint.Width, 0), TextFormatFlags.WordBreak).Height + S(4);
-            _cardProxy.Height = _proxyHint.Bottom + S(18);
-            y += _cardProxy.Height + S(12);
-            // "Abbrechen" links, "Speichern" (Primärknopf) ganz rechts, davor die Fehlerzeile
-            _save.Location = new Point(x + w - _save.Width + scroll.X, y + scroll.Y);
-            _cancel.Location = new Point(_save.Left - S(10) - _cancel.Width, y + scroll.Y);
-            _error.SetBounds(x + scroll.X, y + scroll.Y, _cancel.Left - S(12) - x - scroll.X, _save.Height);
-            y += _save.Height + S(20);
+            _cardProxy.Height = py + S(10);
+            y += _cardProxy.Height + S(16);
 
             // Admin-Konten
             _cardAccounts.SetBounds(x + scroll.X, y + scroll.Y, w, 0);
@@ -416,14 +430,143 @@ namespace ITThemensammler
             _cardAccounts.Height = ry + S(14);
             y += _cardAccounts.Height + S(16);
 
-            // Daten
-            _cardData.SetBounds(x + scroll.X, y + scroll.Y, w, _cardData.Height);
+            // Fenster
+            _cardWindow.SetBounds(x + scroll.X, y + scroll.Y, w, 0);
+            _cardWindow.Height = LayoutRows(_cardWindow, w, S(46)) + S(10);
+            y += _cardWindow.Height + S(16);
+
+            // Updates
+            _cardUpdates.SetBounds(x + scroll.X, y + scroll.Y, w, 0);
+            _cardUpdates.Height = LayoutRows(_cardUpdates, w, S(46)) + S(10);
+            y += _cardUpdates.Height + S(16);
+
+            // Sichern und Wiederherstellen: Stand der Daten, darunter die Aktionen als Zeilen
+            _cardData.SetBounds(x + scroll.X, y + scroll.Y, w, 0);
             _dataInfo.SetBounds(S(20), S(46), w - S(40), S(52));
-            // die letzte Karte endet unten bündig mit dem Bildlaufbereich: Abstand zur Fußzeile wie beim RDP Pilot
-            y += _cardData.Height;
+            _cardData.Height = LayoutRows(_cardData, w, _dataInfo.Bottom + S(4)) + S(10);
+            y += _cardData.Height + S(12);
+
+            // "Abbrechen" links, "Speichern" (Primärknopf) ganz rechts, davor die Fehlerzeile (unten unter den Karten)
+            _save.Location = new Point(x + w - _save.Width + scroll.X, y + scroll.Y);
+            _cancel.Location = new Point(_save.Left - S(10) - _cancel.Width, y + scroll.Y);
+            _error.SetBounds(x + scroll.X, y + scroll.Y, _cancel.Left - S(12) - x - scroll.X, _save.Height);
+            // Speichern endet unten bündig mit dem Bildlaufbereich: Abstand zur Fußzeile wie beim RDP Pilot
+            y += _save.Height;
 
             // Platz unten zum Rollen
             _body.AutoScrollMinSize = new Size(0, y);
+        }
+
+        /// <summary>Einstellungszeile: Titel, darunter grau die Erklärung, rechts Schalter, Auswahl, Feld oder Knopf.</summary>
+        private RowRef AddRow(CardPanel card, string title, string desc, Control right)
+        {
+            right.AccessibleName = title;
+            var t = new Label { Text = title, ForeColor = Ui.Text, BackColor = Ui.Card, AutoSize = true, UseMnemonic = false };
+            var d = new Label { Text = desc, ForeColor = Ui.Muted, BackColor = Ui.Card, AutoSize = false, UseMnemonic = false, Font = new Font("Segoe UI", 8.75f) };
+            var sw = right as ModernCheck;
+            if (sw != null)
+            {
+                // ein Klick auf den Titel schaltet um
+                t.Cursor = Cursors.Hand;
+                t.Click += (s, e) => { if (sw.Enabled) sw.Checked = !sw.Checked; };
+            }
+            right.EnabledChanged += (s, e) => { t.ForeColor = right.Enabled ? Ui.Text : Ui.Disabled; };
+            card.Controls.Add(t);
+            card.Controls.Add(d);
+            card.Controls.Add(right);
+            var r = new RowRef { Card = card, Title = t, Desc = d, Right = right };
+            _rows.Add(r);
+            return r;
+        }
+
+        private int TextHeight(Label l, int width)
+        {
+            if (string.IsNullOrEmpty(l.Text)) return 0;
+            return TextRenderer.MeasureText(l.Text, l.Font, new Size(Math.Max(10, width), 0),
+                TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix).Height + S(2);
+        }
+
+        /// <summary>Zeilen einer Karte ab y anordnen (Breite W); liefert die Unterkante der letzten Zeile.</summary>
+        private int LayoutRows(CardPanel card, int W, int y)
+        {
+            foreach (var r in _rows)
+            {
+                if (r.Card != card) continue;
+                int dw = Math.Max(S(10), W - S(20) - r.Right.Width - S(32));
+                int dh = Math.Max(S(20), TextHeight(r.Desc, dw));
+                int h = Math.Max(S(64), S(31) + dh + S(10));
+                r.Right.SetBounds(W - S(20) - r.Right.Width, y + (h - r.Right.Height) / 2, r.Right.Width, r.Right.Height);
+                r.Title.Location = new Point(S(20), y + S(10));
+                r.Title.MaximumSize = new Size(dw, 0);
+                r.Desc.SetBounds(S(20), y + S(31), dw, dh);
+                y += h;
+            }
+            return y;
+        }
+
+        // ------------------------------------------------------------------ Fenster
+
+        /// <summary>Fensterhöhe und Bildschirm aus der Registrierung (nur dieser Benutzer und dieser PC) übernehmen und mittig zeigen.</summary>
+        private void FensterLaden()
+        {
+            Screen screen = null;
+            int hoehe = 0;
+            try
+            {
+                using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(FensterSchluessel))
+                {
+                    if (key != null)
+                    {
+                        object layout = key.GetValue("Layout"), h = key.GetValue("Hoehe");
+                        if (layout is int && (int)layout == LayoutVersion && h is int) hoehe = (int)h;
+                        string name = key.GetValue("Bildschirm") as string;
+                        if (!string.IsNullOrEmpty(name)) screen = Screen.AllScreens.FirstOrDefault(s => s.DeviceName == name);
+                    }
+                }
+            }
+            catch { }
+            if (screen == null) screen = Screen.FromPoint(Cursor.Position);
+            var wa = screen.WorkingArea;
+            int ziel = hoehe > 0 ? S(hoehe) + _rahmen : Height;
+            Height = Math.Max(MinimumSize.Height, Math.Min(wa.Height, ziel));
+            Location = new Point(wa.X + Math.Max(0, (wa.Width - Width) / 2), wa.Y + Math.Max(0, (wa.Height - Height) / 2));
+        }
+
+        private void FensterGeaendert()
+        {
+            if (!_sizeReady || Demo.Active) return;
+            _sizeTimer.Stop();
+            _sizeTimer.Start();
+        }
+
+        /// <summary>Höhe ohne Hinweisleiste und skalierungsunabhängig merken, dazu den Bildschirm (Gerätename).</summary>
+        private void FensterSpeichern()
+        {
+            if (!_sizeReady || Demo.Active || !IsHandleCreated) return;
+            try
+            {
+                var b = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+                int innen = b.Height - _rahmen - _barGrow;
+                if (innen <= 0) return;
+                using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(FensterSchluessel))
+                {
+                    key.SetValue("Layout", LayoutVersion, Microsoft.Win32.RegistryValueKind.DWord);
+                    key.SetValue("Hoehe", (int)Math.Round(innen / k), Microsoft.Win32.RegistryValueKind.DWord);
+                    key.SetValue("Bildschirm", Screen.FromRectangle(b).DeviceName, Microsoft.Win32.RegistryValueKind.String);
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>"Standardgröße wiederherstellen": Höhe wie beim ersten Start, mittig auf dem aktuellen Bildschirm.</summary>
+        private void Standardgroesse()
+        {
+            if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
+            var wa = Screen.FromControl(this).WorkingArea;
+            int innen = Math.Min(S(900), wa.Height - S(80)) + _barGrow;
+            Height = Math.Max(MinimumSize.Height, Math.Min(wa.Height, innen + _rahmen));
+            Location = new Point(wa.X + Math.Max(0, (wa.Width - Width) / 2), wa.Y + Math.Max(0, (wa.Height - Height) / 2));
+            FensterSpeichern();
         }
 
         // ------------------------------------------------------------------ Dienst
@@ -579,6 +722,9 @@ namespace ITThemensammler
             _kopfName.Text = _gespeichert.proxyKopfName;
             _sprache = Texte.Parse(_gespeichert.sprache);
             _spracheKnopf.Text = SpracheText(_sprache);
+            _updAuto.Checked = _gespeichert.updateAuto != false;
+            _updInstall.Checked = _gespeichert.updateAutoInstall == true;
+            _updInstall.Enabled = _updAuto.Checked;
             ProxyFelderSchalten();
             _error.Text = "";
             GeaendertAnzeigen();
@@ -632,9 +778,17 @@ namespace ITThemensammler
 
         private void GeaendertAnzeigen()
         {
-            bool geaendert = _port.Text.Trim() != _gespeicherterPort.ToString(CultureInfo.InvariantCulture) || ProxyGeaendert() || SpracheGeaendert();
+            bool geaendert = _port.Text.Trim() != _gespeicherterPort.ToString(CultureInfo.InvariantCulture) || ProxyGeaendert() || SpracheGeaendert() || UpdatesGeaendert();
             _save.Enabled = geaendert;
             _cancel.Enabled = geaendert;
+        }
+
+        /// <summary>Schalter der Karte "Updates" geändert? ("Automatisch aktualisieren" zählt nur mit "Automatisch prüfen")</summary>
+        private bool UpdatesGeaendert()
+        {
+            if (_gespeichert == null) return false;
+            bool auto = _gespeichert.updateAuto != false, install = _gespeichert.updateAutoInstall == true;
+            return _updAuto.Checked != auto || (_updAuto.Checked && _updInstall.Checked) != (auto && install);
         }
 
         private bool SpracheGeaendert()
@@ -712,7 +866,10 @@ namespace ITThemensammler
             bool proxyGeaendert = ProxyGeaendert();
             bool spracheGeaendert = SpracheGeaendert();
             bool serverGeaendert = port != _gespeicherterPort || proxyGeaendert;
-            if (!serverGeaendert && !spracheGeaendert) return;
+            bool updatesGeaendert = UpdatesGeaendert();
+            bool updAuto = _updAuto.Checked, updInstall = _updAuto.Checked && _updInstall.Checked;
+            bool installNeu = updInstall && !(_gespeichert.updateAuto != false && _gespeichert.updateAutoInstall == true);
+            if (!serverGeaendert && !spracheGeaendert && !updatesGeaendert) return;
             var sprache = _sprache;
             var z = DienstSteuerung.Zustand();
             if (port != _gespeicherterPort && PortBelegt(port))
@@ -738,6 +895,8 @@ namespace ITThemensammler
                     if (kopfUpn.Length > 0) e.proxyKopfUpn = kopfUpn;
                     if (kopfName.Length > 0) e.proxyKopfName = kopfName;
                     e.sprache = Texte.Kennung(sprache);
+                    e.updateAuto = updAuto;
+                    e.updateAutoInstall = updInstall;
                 });
                 if (serverGeaendert && z != DienstZustand.NichtEingerichtet && z != DienstZustand.Unbekannt)
                 {
@@ -745,6 +904,11 @@ namespace ITThemensammler
                     if (z == DienstZustand.Laeuft) DienstSteuerung.Neustarten();
                 }
                 if (serverGeaendert && _test != null && _test.Laeuft) _test.Starten();
+                if (updatesGeaendert)
+                {
+                    Speicher.Protokoll("Updates: automatisch prüfen " + (updAuto ? "an" : "aus") + ", automatisch aktualisieren " + (updInstall ? "an" : "aus"));
+                    if (installNeu) BeginInvoke(new Action(TryAutoUpdate)); // schon bekannte neue Version: gleich versuchen
+                }
                 if (spracheGeaendert) Speicher.Protokoll("Sprache geändert auf " + (sprache == Sprache.Auto ? "Automatisch" : Texte.Name(sprache)));
                 if (port != _gespeicherterPort) Speicher.Protokoll("Port geändert auf " + port);
                 if (proxyGeaendert)
@@ -753,7 +917,8 @@ namespace ITThemensammler
                 // neue Sprache: Fenster gleich neu aufbauen (nicht, solange der Webserver testweise im Fenster läuft)
                 bool fensterSprache = spracheGeaendert && Texte.Aufloesen(sprache) != Texte.Aktuell;
                 bool testLaeuft = _test != null && _test.Laeuft;
-                Meldung(!spracheGeaendert ? Texte.Get(TextId.SavedAddress, Adresse())
+                Meldung(!spracheGeaendert && !serverGeaendert ? Texte.Get(TextId.SettingsSaved)
+                    : !spracheGeaendert ? Texte.Get(TextId.SavedAddress, Adresse())
                     : fensterSprache && testLaeuft ? Texte.Get(TextId.LanguageNextOpen) : Texte.Get(TextId.LanguageChanged), false);
                 if (fensterSprache && !testLaeuft)
                 {
@@ -1057,8 +1222,10 @@ namespace ITThemensammler
             // noch nichts Fertiges veröffentlicht: neutral melden, das ist kein Fehler
             if (_updateError == UpdateCheck.NoRelease) return new UpdateStatus(UpdateKind.Unknown, Texte.Get(TextId.PrereleasesOnly), Texte.Get(TextId.NoStableRelease));
             if (_updateError != null) return new UpdateStatus(UpdateKind.Failed, Texte.Get(TextId.CheckFailed), _updateError) { More = _updateErrorMore };
-            if (letzte == DateTime.MinValue) return new UpdateStatus(UpdateKind.Unknown, Texte.Get(TextId.NotChecked), "");
-            return new UpdateStatus(UpdateKind.Current, Texte.Get(TextId.UpToDate), last);
+            // automatische Prüfung aus: das sagt die zweite Zeile, das Datum der letzten Prüfung steht im Tooltip
+            bool aus = !UpdatePruefung.Auto;
+            if (letzte == DateTime.MinValue) return new UpdateStatus(UpdateKind.Unknown, Texte.Get(TextId.NotChecked), aus ? Texte.Get(TextId.AutoCheckOff) : "");
+            return new UpdateStatus(UpdateKind.Current, Texte.Get(TextId.UpToDate), aus ? Texte.Get(TextId.AutoCheckOff) : last) { Tip = aus ? last : null };
         }
 
         /// <summary>
@@ -1120,12 +1287,19 @@ namespace ITThemensammler
             }
             if (show == _updateHost.Visible) return;
             _updateHost.Visible = show;
-            // Fenster um die Leiste vergrößern, soweit der Bildschirm reicht (globale Vorgabe)
+            // Fenster um die Leiste vergrößern, soweit der Bildschirm reicht, und beim Ausblenden wieder um genau diesen
+            // Betrag verkleinern (globale Vorgabe; gemerkt wird die Höhe ohne Leiste)
             if (show && WindowState == FormWindowState.Normal)
             {
                 var wa = Screen.FromControl(this).WorkingArea;
                 int grow = Math.Min(_updateHost.Height, wa.Bottom - Bottom);
-                if (grow > 0) Height += grow;
+                if (grow > 0) { _barGrow = grow; Height += grow; }
+            }
+            else if (!show && _barGrow > 0)
+            {
+                int grow = _barGrow;
+                _barGrow = 0;
+                if (WindowState == FormWindowState.Normal) Height = Math.Max(MinimumSize.Height, Height - grow);
             }
         }
 

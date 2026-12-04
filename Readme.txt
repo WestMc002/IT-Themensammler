@@ -45,7 +45,7 @@ C:\Program Files – the data is kept.
 
 Language
 The admin window and the web interface are available in German and English.
-The setting is in the admin window, card "Web server", under "Language"
+The setting is in the admin window, card "General", under "Language"
 (applied with "Save"):
 - "Automatic" (default): the admin window follows the Windows display
   language, the web interface follows the browser language (German if it is
@@ -70,7 +70,8 @@ administrators and SYSTEM):
   Protokoll.log        sign-ins and changes (who, what, when)
   Fehler.log           errors with details
 Include the folder in the customer's data backup.
-Importing data: admin window › Data › "Import data …"
+Importing data: admin window › Backup and restore › "Import data" ›
+"Import …"
 - Excel list (.xlsm or .xlsx, the previous topic list):
   sheet "Anfragen" from row 3 (location, user, preferred date, problem,
   completed, date) and sheet "Daten" (locations, users, dates). The topics
@@ -259,7 +260,8 @@ Monitoring
   message. Also the version, computer, port, start time, uptime and number of
   open topics. Without sign-in, without topic contents.
 - Windows Event Viewer, log "Application", source "IT-Themensammler"
-  (messages in German):
+  (each entry in both languages, German first, English below, regardless of
+  the "Language" setting):
     1000  Information  service started
     1001  Information  service stopped
     1002  Information  service set up
@@ -282,10 +284,13 @@ Updates
   the web interface; the log says "Update verfügbar".
 - When there is a new version, the admin window shows the bar "New version x
   available" at the top with "Update now", "Release page" and "Later". The
-  About window (click on the version) shows the status and the last check,
-  "Check now" and the switches "Check automatically" and "Update
-  automatically" (they also apply to the service). If the check is not
-  possible, a short message is shown there (e.g. "No connection.");
+  switches "Check automatically" and "Update automatically" are in the admin
+  window, card "Updates" (applied with "Save", they also apply to the
+  service). The About window (click on the version) shows the status and the
+  last check plus "Check now"; if the automatic check is off, it says
+  "Automatic check off" (the date of the last check in the tooltip). If the
+  check is not possible, a short message is shown there (e.g. "No
+  connection.");
   "Details" expands the exact error text, which can be selected and copied.
 - "Update automatically" (default: off, only together with "Check
   automatically"): a new version is installed without asking. The service

@@ -309,6 +309,29 @@ namespace ITThemensammler
         PortAlreadyUsed,
         PortOr,
         WebServerStartFailed,
+        EvStarted,
+        EvStartFailed,
+        EvStopped,
+        EvShutdown,
+        EvInstalled,
+        EvUpdated,
+        EvRemoved,
+        EvRequestError,
+        EvDataError,
+        EvAdError,
+        CardGeneral,
+        CardWindow,
+        CardBackup,
+        PortTitle,
+        DefaultSizeTitle,
+        DefaultSizeHint,
+        RestoreButton,
+        CheckAutoHint,
+        AutoCheckOff,
+        DataFolderHint,
+        OpenButton,
+        ImportButton,
+        SettingsSaved,
     }
 
     internal static class Texte
@@ -413,6 +436,16 @@ namespace ITThemensammler
         public static string German(TextId id)
         {
             return Katalog[id].De;
+        }
+
+        /// <summary>
+        /// Beide Sprachen in einem Text, Deutsch zuerst, darunter Englisch (für die Windows-Ereignisanzeige, unabhängig
+        /// von der Spracheinstellung).
+        /// </summary>
+        public static string Beide(TextId id, params object[] args)
+        {
+            var e = Katalog[id];
+            return string.Format(CultureInfo.InvariantCulture, e.De, args) + "\r\n" + string.Format(CultureInfo.InvariantCulture, e.En, args);
         }
 
         /// <summary>Anleitung in der aktuellen Sprache: Liesmich.txt (Deutsch) bzw. Readme.txt; fehlt sie, die andere.</summary>
@@ -718,6 +751,29 @@ namespace ITThemensammler
             { TextId.PortAlreadyUsed, new Eintrag("Port {0} ist schon belegt (anderes Programm oder der Dienst läuft bereits).", "Port {0} is already in use (another program, or the service is already running).") },
             { TextId.PortOr, new Eintrag("{0} bzw. {1}", "{0} or {1}") },
             { TextId.WebServerStartFailed, new Eintrag("Der Webserver konnte auf Port {0} nicht starten: {1}", "The web server could not start on port {0}: {1}") },
+            { TextId.EvStarted, new Eintrag("Dienst gestartet. Weboberfläche auf Port {0}, Version {1}.", "Service started. Web interface on port {0}, version {1}.") },
+            { TextId.EvStartFailed, new Eintrag("Der Webserver konnte nicht starten: {0}", "The web server could not start: {0}") },
+            { TextId.EvStopped, new Eintrag("Dienst beendet.", "Service stopped.") },
+            { TextId.EvShutdown, new Eintrag("Dienst beendet (Windows fährt herunter).", "Service stopped (Windows is shutting down).") },
+            { TextId.EvInstalled, new Eintrag("Dienst eingerichtet ({0}), Version {1}.", "Service set up ({0}), version {1}.") },
+            { TextId.EvUpdated, new Eintrag("Dienst aktualisiert auf Version {0}.", "Service updated to version {0}.") },
+            { TextId.EvRemoved, new Eintrag("Dienst entfernt. Die Daten bleiben erhalten.", "Service removed. The data is kept.") },
+            { TextId.EvRequestError, new Eintrag("Fehler bei {0} {1}: {2} (Einzelheiten in Fehler.log)", "Error in {0} {1}: {2} (details in Fehler.log)") },
+            { TextId.EvDataError, new Eintrag("daten.json bzw. einstellungen.json ist nicht lesbar: {0}", "daten.json or einstellungen.json is not readable: {0}") },
+            { TextId.EvAdError, new Eintrag("Der Abgleich der Benutzer mit dem Active Directory ist fehlgeschlagen: {0}", "The sync of the users with Active Directory failed: {0}") },
+            { TextId.CardGeneral, new Eintrag("Allgemein", "General") },
+            { TextId.CardWindow, new Eintrag("Fenster", "Window") },
+            { TextId.CardBackup, new Eintrag("Sichern und Wiederherstellen", "Backup and restore") },
+            { TextId.PortTitle, new Eintrag("Port der Weboberfläche", "Web interface port") },
+            { TextId.DefaultSizeTitle, new Eintrag("Standardgröße wiederherstellen", "Restore default size") },
+            { TextId.DefaultSizeHint, new Eintrag("Setzt die Höhe dieses Fensters zurück und zeigt es mittig auf dem Bildschirm.", "Resets the height of this window and centers it on the screen.") },
+            { TextId.RestoreButton, new Eintrag("Wiederherstellen", "Restore") },
+            { TextId.CheckAutoHint, new Eintrag("Kurz nach dem Start und danach regelmäßig still auf GitHub nach einer neuen Version sehen.", "Quietly look for a new version on GitHub shortly after starting and regularly afterwards.") },
+            { TextId.AutoCheckOff, new Eintrag("Automatische Prüfung aus", "Automatic check off") },
+            { TextId.DataFolderHint, new Eintrag("Ordner mit Daten, Einstellungen, Protokoll und den täglichen Sicherungen.", "Folder with the data, settings, log and the daily backups.") },
+            { TextId.OpenButton, new Eintrag("Öffnen", "Open") },
+            { TextId.ImportButton, new Eintrag("Übernehmen …", "Import …") },
+            { TextId.SettingsSaved, new Eintrag("Einstellungen gespeichert.", "Settings saved.") },
         };
     }
 }

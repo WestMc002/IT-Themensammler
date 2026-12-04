@@ -41,13 +41,12 @@ namespace ITThemensammler
                 int port = _server.Port;
                 System.Threading.Tasks.Task.Run(() => DienstSteuerung.FirewallPruefenImDienst(port));
                 UpdatePruefung.DienstStarten(); // neue Version auf GitHub? (Hinweis in der Weboberfläche)
-                Ereignis.Schreiben(Ereignis.Gestartet, EventLogEntryType.Information,
-                    "Dienst gestartet. Weboberfläche auf Port " + _server.Port + ", Version " + AppInfo.Version + ".");
+                Ereignis.Schreiben(Ereignis.Gestartet, EventLogEntryType.Information, TextId.EvStarted, _server.Port, AppInfo.Version);
             }
             catch (Exception ex)
             {
                 Speicher.Fehler("Dienst: Webserver konnte nicht starten", ex);
-                Ereignis.Schreiben(Ereignis.Startfehler, EventLogEntryType.Error, "Der Webserver konnte nicht starten: " + ex.Message);
+                Ereignis.Schreiben(Ereignis.Startfehler, EventLogEntryType.Error, TextId.EvStartFailed, ex.Message);
                 throw; // Dienststatus "Fehler", Windows startet ihn laut Wiederherstellungsoptionen neu
             }
         }
@@ -67,7 +66,7 @@ namespace ITThemensammler
             HintergrundAbschliessen();
             UpdatePruefung.DienstBeenden();
             _server.Stoppen();
-            Ereignis.Schreiben(Ereignis.Beendet, EventLogEntryType.Information, "Dienst beendet.");
+            Ereignis.Schreiben(Ereignis.Beendet, EventLogEntryType.Information, TextId.EvStopped);
         }
 
         protected override void OnShutdown()
@@ -75,13 +74,14 @@ namespace ITThemensammler
             HintergrundAbschliessen();
             UpdatePruefung.DienstBeenden();
             _server.Stoppen();
-            Ereignis.Schreiben(Ereignis.Beendet, EventLogEntryType.Information, "Dienst beendet (Windows fährt herunter).");
+            Ereignis.Schreiben(Ereignis.Beendet, EventLogEntryType.Information, TextId.EvShutdown);
         }
     }
 
     /// <summary>
     /// Einträge in der Windows-Ereignisanzeige (Protokoll "Anwendung", Quelle "IT-Themensammler") für die Überwachung,
     /// z. B. durch ein RMM-System. Feste Ereignis-IDs, siehe Liesmich.txt. Fehlermeldungen gleicher ID höchstens alle 10 Minuten.
+    /// Jeder Eintrag steht in beiden Sprachen, Deutsch zuerst, darunter Englisch, unabhängig von der Spracheinstellung.
     /// </summary>
     internal static class Ereignis
     {
@@ -104,7 +104,7 @@ namespace ITThemensammler
             }
         }
 
-        public static void Schreiben(int id, EventLogEntryType typ, string text)
+        public static void Schreiben(int id, EventLogEntryType typ, TextId text, params object[] args)
         {
             try
             {
@@ -118,7 +118,7 @@ namespace ITThemensammler
                     }
                 }
                 if (!EventLog.SourceExists(Quelle)) EventLog.CreateEventSource(Quelle, "Application");
-                EventLog.WriteEntry(Quelle, text, typ, id);
+                EventLog.WriteEntry(Quelle, Texte.Beide(text, args), typ, id);
             }
             catch { } // Ereignisanzeige nicht erreichbar: Fehler.log bleibt die Quelle
         }
@@ -245,7 +245,7 @@ namespace ITThemensammler
             Ereignis.QuelleAnlegen();
             Starten();
             Speicher.Protokoll("Dienst eingerichtet (" + ProgrammPfad + ")");
-            Ereignis.Schreiben(Ereignis.Eingerichtet, EventLogEntryType.Information, "Dienst eingerichtet (" + ProgrammPfad + "), Version " + AppInfo.Version + ".");
+            Ereignis.Schreiben(Ereignis.Eingerichtet, EventLogEntryType.Information, TextId.EvInstalled, ProgrammPfad, AppInfo.Version);
         }
 
         /// <summary>Neue Programmversion übernehmen: Dienst beenden, EXE ersetzen, wieder starten.</summary>
@@ -262,7 +262,7 @@ namespace ITThemensammler
             Ereignis.QuelleAnlegen();
             if (lief) Starten();
             Speicher.Protokoll("Dienst aktualisiert auf Version " + AppInfo.Version);
-            Ereignis.Schreiben(Ereignis.Aktualisiert, EventLogEntryType.Information, "Dienst aktualisiert auf Version " + AppInfo.Version + ".");
+            Ereignis.Schreiben(Ereignis.Aktualisiert, EventLogEntryType.Information, TextId.EvUpdated, AppInfo.Version);
         }
 
         /// <summary>Dienst und Firewall-Regel entfernen. Die Daten im Datenordner bleiben erhalten.</summary>
@@ -286,7 +286,7 @@ namespace ITThemensammler
             }
             catch { }
             Speicher.Protokoll("Dienst entfernt");
-            Ereignis.Schreiben(Ereignis.Entfernt, EventLogEntryType.Information, "Dienst entfernt. Die Daten bleiben erhalten.");
+            Ereignis.Schreiben(Ereignis.Entfernt, EventLogEntryType.Information, TextId.EvRemoved);
         }
 
         public static void Starten()
