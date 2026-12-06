@@ -10,7 +10,9 @@ Liesmich.txt and in the release notes on GitHub.
 
 Building
 Run Erstellen.bat by double-clicking it. Requires .NET Framework 4.x (csc.exe).
-Version number: major.minor.year.monthday (e.g. 1.0.2026.1109).
+Version number: major.minor (e.g. 1.47); the full number with date
+(major.minor.year.monthday) is in the file version and in the tooltip of the
+version in the About window. Versions up to 1.46 carry the long number.
 The major version is set in Erstellen.bat (MAJOR); the minor version is
 increased by one with every build (highest existing version + 1).
 If there are errors, the old EXE stays unchanged; details are in Erstellen.log.

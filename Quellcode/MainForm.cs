@@ -161,7 +161,7 @@ namespace ITThemensammler
             }, Texte.Get(TextId.ServiceInstalled));
             _btnStart.Click += (s, e) => Ausfuehren(Texte.Get(TextId.ServiceStarting), DienstSteuerung.Starten, Texte.Get(TextId.ServiceStarted));
             _btnStop.Click += (s, e) => Ausfuehren(Texte.Get(TextId.ServiceStopping), DienstSteuerung.Beenden, Texte.Get(TextId.ServiceStopped));
-            _btnUpdate.Click += (s, e) => Ausfuehren(Texte.Get(TextId.ServiceUpdating), DienstSteuerung.Aktualisieren, Texte.Get(TextId.ServiceUpdated, AppInfo.Version));
+            _btnUpdate.Click += (s, e) => Ausfuehren(Texte.Get(TextId.ServiceUpdating), DienstSteuerung.Aktualisieren, Texte.Get(TextId.ServiceUpdated, Ui.DisplayVersion));
             _btnRemove.Click += (s, e) =>
             {
                 if (MessageBox.Show(this, Texte.Get(TextId.ConfirmRemoveService),
@@ -620,9 +620,9 @@ namespace ITThemensammler
                         ? Texte.Get(TextId.TestDetail)
                         : Texte.Get(TextId.InstallDetail);
                 else if (neuer)
-                    detail = Texte.Get(TextId.OlderServiceDetail, DienstSteuerung.InstallierteVersion(), AppInfo.Version);
+                    detail = Texte.Get(TextId.OlderServiceDetail, Ui.ShortVersion(DienstSteuerung.InstallierteVersion()), Ui.DisplayVersion);
                 else
-                    detail = Texte.Get(TextId.ServiceDetail, DienstSteuerung.InstallierteVersion(), DienstSteuerung.ProgrammOrdner);
+                    detail = Texte.Get(TextId.ServiceDetail, Ui.ShortVersion(DienstSteuerung.InstallierteVersion()), DienstSteuerung.ProgrammOrdner);
                 _serviceDetail.Text = detail;
                 _tip.SetToolTip(_serviceDetail, detail);
                 _serviceDetail.Height = S(22);
@@ -1131,7 +1131,7 @@ namespace ITThemensammler
                 switch (UpdateCheck.ResultKind(result, out v))
                 {
                     case UpdateResult.Ok:
-                        Meldung(Texte.Get(TextId.UpdateInstalledMsg, v), false);
+                        Meldung(Texte.Get(TextId.UpdateInstalledMsg, Ui.ShortVersion(v)), false);
                         _message.ForeColor = Ui.Green;
                         Speicher.Protokoll("Update auf Version " + v + " installiert");
                         break;
@@ -1141,7 +1141,7 @@ namespace ITThemensammler
                         break;
                     // Dateien fertig, aber der Dienst lief danach nicht an: nie als Erfolg melden (Meldung ohne Technik)
                     case UpdateResult.ServiceInstalled:
-                        Meldung(Texte.Get(TextId.UpdateInstalledServiceDown, v), true);
+                        Meldung(Texte.Get(TextId.UpdateInstalledServiceDown, Ui.ShortVersion(v)), true);
                         Speicher.Fehler("Update installiert, Dienst läuft nicht: " + result, null);
                         break;
                     case UpdateResult.ServiceRestored:
@@ -1216,9 +1216,9 @@ namespace ITThemensammler
             var letzte = UpdatePruefung.Letzte;
             string last = letzte == DateTime.MinValue ? "" : Texte.Get(TextId.LastChecked, Texte.Datum(letzte.ToLocalTime()));
             if (_update != null && _update.Problem != null && _autoError == null) // ohne gültige Signatur: nur die Release-Seite
-                return new UpdateStatus(UpdateKind.Available, Texte.Get(TextId.VersionAvailable, _update.Version), _update.Problem) { More = _update.ProblemDetail };
+                return new UpdateStatus(UpdateKind.Available, Texte.Get(TextId.VersionAvailable, Ui.ShortVersion(_update.Version)), _update.Problem) { More = _update.ProblemDetail };
             if (_update != null)
-                return new UpdateStatus(UpdateKind.Available, Texte.Get(TextId.VersionAvailable, _update.Version), _autoError ?? last) { More = _autoErrorMore };
+                return new UpdateStatus(UpdateKind.Available, Texte.Get(TextId.VersionAvailable, Ui.ShortVersion(_update.Version)), _autoError ?? last) { More = _autoErrorMore };
             // noch nichts Fertiges veröffentlicht: neutral melden, das ist kein Fehler
             if (_updateError == UpdateCheck.NoRelease) return new UpdateStatus(UpdateKind.Unknown, Texte.Get(TextId.PrereleasesOnly), Texte.Get(TextId.NoStableRelease));
             if (_updateError != null) return new UpdateStatus(UpdateKind.Failed, Texte.Get(TextId.CheckFailed), _updateError) { More = _updateErrorMore };
@@ -1274,8 +1274,8 @@ namespace ITThemensammler
             show = show && _update != null;
             if (show)
             {
-                _updateBar.Hinweis(Texte.Get(TextId.UpdateAvailableInstalled, _update.Version, Ui.Version),
-                    Texte.Get(TextId.NewVersion, _update.Version), Texte.Get(TextId.InstalledVersion, Ui.Version));
+                _updateBar.Hinweis(Texte.Get(TextId.UpdateAvailableInstalled, Ui.ShortVersion(_update.Version), Ui.DisplayVersion),
+                    Texte.Get(TextId.NewVersion, Ui.ShortVersion(_update.Version)), Texte.Get(TextId.InstalledVersion, Ui.DisplayVersion));
                 string blocker = UpdateCheck.InstallBlocker();
                 // nicht abgeschlossenes Update: der Knopf bietet die Wiederherstellung an
                 bool offen = blocker == UpdateCheck.PendingText;
@@ -1325,7 +1325,7 @@ namespace ITThemensammler
             }
             var info = _update;
             bool dienst = DienstSteuerung.Zustand() != DienstZustand.NichtEingerichtet;
-            string text = Texte.Get(dienst ? TextId.ConfirmUpdateService : TextId.ConfirmUpdateWindow, Ui.AppName, info.Version);
+            string text = Texte.Get(dienst ? TextId.ConfirmUpdateService : TextId.ConfirmUpdateWindow, Ui.AppName, Ui.ShortVersion(info.Version));
             if (!silent && MessageBox.Show(this, text, Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             _installing = true;
             _autoError = null;
@@ -1334,8 +1334,8 @@ namespace ITThemensammler
             string barText = _updateBar.Text;
             try
             {
-                _updateBar.Text = Texte.Get(TextId.DownloadingVersion, info.Version);
-                await UpdateCheck.Install(info, percent => BeginInvoke(new Action(() => _updateBar.Text = Texte.Get(TextId.DownloadingPercent, info.Version, percent))));
+                _updateBar.Text = Texte.Get(TextId.DownloadingVersion, Ui.ShortVersion(info.Version));
+                await UpdateCheck.Install(info, percent => BeginInvoke(new Action(() => _updateBar.Text = Texte.Get(TextId.DownloadingPercent, Ui.ShortVersion(info.Version), percent))));
                 Speicher.Protokoll("Update auf Version " + info.Version + " wird installiert");
                 Close(); // das Skript wartet darauf, ersetzt die Dateien und startet neu
             }

@@ -863,7 +863,7 @@ namespace ITThemensammler
                 adminAutomatisch = admin != null && AdminAutomatisch(ctx),
                 anmeldungNoetig = gesperrt,
                 // neue Version auf GitHub (prüft der Dienst), nur für Admins
-                update = admin != null && !Demo.Active && UpdateCheck.IsNewer(e.updateVersion) ? new { version = e.updateVersion, seite = e.updateSeite } : null,
+                update = admin != null && !Demo.Active && UpdateCheck.IsNewer(e.updateVersion) ? new { version = Ui.ShortVersion(e.updateVersion), seite = e.updateSeite } : null,
                 ad = admin == null ? null : new
                 {
                     ous = e.adOus.Select(dn => new { dn = dn, pfad = AdAbgleich.Pfad(dn) }).ToList(),
@@ -874,7 +874,7 @@ namespace ITThemensammler
                     ohneNamen = e.adOhneNamen == true
                 },
                 neu = neu,
-                programm = new { name = AppInfo.Name, version = AppInfo.Version, firma = AppInfo.Company }
+                programm = new { name = AppInfo.Name, version = Ui.DisplayVersion, build = AppInfo.Version, firma = AppInfo.Company }
             };
         }
 

@@ -99,7 +99,7 @@ Einzelheiten zu Domänen-Anmeldung, Active Directory, Überwachung und Updates s
 ## Selbst kompilieren
 
 `Erstellen.bat` ausführen. Sie nutzt den C#-Compiler aus dem .NET Framework 4, der bei Windows dabei ist – ein Visual Studio ist nicht nötig.
-Die Version (Haupt.Neben.Jahr.MonatTag) wird dabei automatisch hochgezählt, die bisherige EXE wird unter `Backup` gesichert; auf Nachfrage werden die Screenshots neu erstellt (dafür wird Microsoft Edge oder Google Chrome gebraucht).
+Die Version wird dabei automatisch hochgezählt (angezeigt Haupt.Neben, z. B. 1.47; in der Dateiversion Haupt.Neben.Jahr.MonatTag), die bisherige EXE wird unter `Backup` gesichert; auf Nachfrage werden die Screenshots neu erstellt (dafür wird Microsoft Edge oder Google Chrome gebraucht).
 
 ## Projektaufbau
 

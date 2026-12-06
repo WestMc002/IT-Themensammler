@@ -7,6 +7,8 @@
 # Ausloeser: neues Manifest im Ordner Release bzw. Aenderung dieser Datei auf main oder per Hand
 # ueber "Run workflow" (Eingabe der Versionsnummer). Ohne Eingabe gilt die Version des Manifests
 # im Ordner Release.
+# Versionsnummer ab 1.47 kurz (Haupt.Neben, z. B. 1.47): Tag, Titel, ZIP und Manifest ohne Datum;
+# das Datum steht nur noch in der Dateiversion der EXE. Aeltere Releases tragen die lange Nummer.
 # Gibt es das Release zur Version schon, wird nur der Text aufgefrischt.
 
 name: Release
@@ -18,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version (z. B. 1.32.2026.1121)'
+        description: 'Version (z. B. 1.47; aeltere Releases mit Datum, z. B. 1.46.2026.1204)'
         required: false
 
 permissions:
@@ -42,9 +44,9 @@ jobs:
           $ver = '${{ github.event.inputs.version }}'.TrimStart('v')
           if(-not $ver) {
             $m = @(Get-ChildItem -LiteralPath 'Release' -Filter 'IT-Themensammler-*.manifest' -File -ErrorAction SilentlyContinue)
-            if($m.Count -eq 1 -and $m[0].Name -match '^IT-Themensammler-(\d+\.\d+\.\d+\.\d+)\.manifest$') { $ver = $Matches[1] }
+            if($m.Count -eq 1 -and $m[0].Name -match '^IT-Themensammler-(\d+\.\d+(?:\.\d+\.\d+)?)\.manifest$') { $ver = $Matches[1] }
           }
-          if($ver -notmatch '^\d+\.\d+\.\d+\.\d+$') { throw "keine gueltige Version gefunden: $ver" }
+          if($ver -notmatch '^\d+\.\d+(\.\d+\.\d+)?$') { throw "keine gueltige Version gefunden: $ver" }
           "ver=$ver" >> $env:GITHUB_OUTPUT
           gh release view "v$ver" *> $null
           if($LASTEXITCODE -eq 0) { "exists=1" >> $env:GITHUB_OUTPUT; Write-Host "Release v$ver existiert bereits - nur Text auffrischen" }
@@ -56,8 +58,11 @@ jobs:
         run: |
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
           $ver = '${{ steps.ver.outputs.ver }}'
-          # neuester Commit, dessen Text die Versionsnummer nennt
-          $sha = git log --format=%H -F --grep="$ver" -n 1
+          # neuester Commit, dessen Titel genau diese Versionsnummer nennt (1.47 darf nicht auf 1.470 oder 1.47.2026.1206 passen)
+          $genau = '^[0-9a-f]+ IT-Themensammler ' + [regex]::Escape($ver) + '(?=[ :]|$)'
+          $sha = $null
+          $treffer = git log --format='%H %s' | Where-Object { $_ -match $genau } | Select-Object -First 1
+          if($treffer) { $sha = $treffer.Split(' ')[0] }
           # Text des Versions-Commits: Zeilen mit "- " auf Deutsch, danach eine Zeile "English:" und dieselben
           # Punkte auf Englisch. Ohne "English:" gelten alle Punkte als deutsch (Versionen vor der Umstellung).
           $punkte = @(); $points = @()

@@ -823,6 +823,7 @@ function kopfZeichnen() {
   if (!admin && seite !== "themen") reiter("themen");
   $("version-knopf").textContent = "v" + (p.version || "");
   $("info-version").textContent = tx("versionLabel", p.version || "");
+  $("info-version").title = p.build ? "Build " + p.build : "";
   $("info-firma").textContent = p.firma || "";
   document.querySelectorAll(".prog-name").forEach(function (e) { e.textContent = p.name || "IT-Themensammler"; });
 }

@@ -99,7 +99,7 @@ The service copies itself to `C:\Program Files\IT-Themensammler`; the data is st
 ## Building from source
 
 Run `Erstellen.bat`. It uses the C# compiler of the .NET Framework 4 that comes with Windows – no Visual Studio needed.
-The version (major.minor.year.monthday) is counted up automatically and the previous EXE is backed up to `Backup`; on request the screenshots are recreated (needs Microsoft Edge or Google Chrome).
+The version is counted up automatically (shown as major.minor, e.g. 1.47; the file version is major.minor.year.monthday) and the previous EXE is backed up to `Backup`; on request the screenshots are recreated (needs Microsoft Edge or Google Chrome).
 Details on domain sign-in, Active Directory, monitoring and updates are in `Readme.txt` (German: `Liesmich.txt`).
 
 ## Project structure

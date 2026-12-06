@@ -41,7 +41,7 @@ namespace ITThemensammler
                 int port = _server.Port;
                 System.Threading.Tasks.Task.Run(() => DienstSteuerung.FirewallPruefenImDienst(port));
                 UpdatePruefung.DienstStarten(); // neue Version auf GitHub? (Hinweis in der Weboberfläche)
-                Ereignis.Schreiben(Ereignis.Gestartet, EventLogEntryType.Information, TextId.EvStarted, _server.Port, AppInfo.Version);
+                Ereignis.Schreiben(Ereignis.Gestartet, EventLogEntryType.Information, TextId.EvStarted, _server.Port, Ui.DisplayVersion);
             }
             catch (Exception ex)
             {
@@ -245,7 +245,7 @@ namespace ITThemensammler
             Ereignis.QuelleAnlegen();
             Starten();
             Speicher.Protokoll("Dienst eingerichtet (" + ProgrammPfad + ")");
-            Ereignis.Schreiben(Ereignis.Eingerichtet, EventLogEntryType.Information, TextId.EvInstalled, ProgrammPfad, AppInfo.Version);
+            Ereignis.Schreiben(Ereignis.Eingerichtet, EventLogEntryType.Information, TextId.EvInstalled, ProgrammPfad, Ui.DisplayVersion);
         }
 
         /// <summary>Neue Programmversion übernehmen: Dienst beenden, EXE ersetzen, wieder starten.</summary>
@@ -262,7 +262,7 @@ namespace ITThemensammler
             Ereignis.QuelleAnlegen();
             if (lief) Starten();
             Speicher.Protokoll("Dienst aktualisiert auf Version " + AppInfo.Version);
-            Ereignis.Schreiben(Ereignis.Aktualisiert, EventLogEntryType.Information, TextId.EvUpdated, AppInfo.Version);
+            Ereignis.Schreiben(Ereignis.Aktualisiert, EventLogEntryType.Information, TextId.EvUpdated, Ui.DisplayVersion);
         }
 
         /// <summary>Dienst und Firewall-Regel entfernen. Die Daten im Datenordner bleiben erhalten.</summary>

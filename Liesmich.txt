@@ -7,7 +7,9 @@ einem Server des Kunden und stellt die Weboberfläche im internen Netz bereit
 
 Erstellen
 Erstellen.bat per Doppelklick ausführen. Benötigt .NET Framework 4.x (csc.exe).
-Versionsnummer: Haupt.Neben.Jahr.MonatTag (z. B. 1.0.2026.1109).
+Versionsnummer: Haupt.Neben (z. B. 1.47); die volle Nummer mit Datum
+(Haupt.Neben.Jahr.MonatTag) steht in der Dateiversion und im Info-Fenster im
+Tooltip der Version. Versionen bis 1.46 tragen die lange Nummer.
 Die Hauptversion steht in Erstellen.bat (MAJOR), die Nebenversion wird bei
 jedem Erstellen automatisch um eins erhöht (höchste vorhandene Version + 1).
 Bei Fehlern bleibt die alte EXE unverändert; Details stehen in Erstellen.log.
@@ -346,6 +348,9 @@ aktualisieren". Das ZIP enthält dafür im Ordner "Update-von-1.22" eine Kopie
 der EXE unter dem früheren Namen (nur für das Update älterer Versionen).
 
 Versionen
+1.47  Kurze Versionsnummer: angezeigt wird nur Haupt.Neben (z. B. 1.47), auch
+      in der Weboberfläche, im Release und im Namen des Pakets; die volle
+      Nummer mit Datum steht im Info-Fenster im Tooltip der Version
 1.46  Einträge in der Windows-Ereignisanzeige in beiden Sprachen (Deutsch,
       darunter Englisch), Ereignis-IDs unverändert; Verwaltungsfenster neu
       geordnet: Karten Allgemein (Sprache), Dienst, Webserver, Zugriff von

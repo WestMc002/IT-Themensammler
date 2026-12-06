@@ -73,6 +73,19 @@ namespace ITThemensammler
             get { return AppInfo.Version; }
         }
 
+        /// <summary>Angezeigte Version: nur Haupt.Neben (z. B. 1.47); das Datum bleibt intern (Dateiversion, Tooltip im Info-Fenster).</summary>
+        public static string DisplayVersion
+        {
+            get { return ShortVersion(AppInfo.Version); }
+        }
+
+        /// <summary>"1.47.2026.1206" → "1.47"; kurze Nummern bleiben unverändert.</summary>
+        public static string ShortVersion(string version)
+        {
+            var parts = (version ?? "").Split('.');
+            return parts.Length > 2 ? parts[0] + "." + parts[1] : version ?? "";
+        }
+
         /// <summary>Programm-Icon in der gewünschten Größe (in die EXE eingebettet, sonst Icon der EXE).</summary>
         public static Image AppIcon(int size)
         {
@@ -231,7 +244,7 @@ namespace ITThemensammler
 
                 // Versions-Plakette nach globaler Vorgabe: 12 neben dem Namen (sichtbarer Abstand zum letzten Buchstaben), Höhe 21,
                 // Schrift 10,5 px, Innenabstand je 8, senkrecht mittig zum Namen; Klick öffnet das Info-Fenster
-                string v = Texte.Get(TextId.VersionPill, Ui.Version);
+                string v = Texte.Get(TextId.VersionPill, Ui.DisplayVersion);
                 var vs = TextRenderer.MeasureText(g, v, fPill, Size.Empty, flags);
                 int ph = (int)Math.Round(21 * k), pw = vs.Width + (int)Math.Round(16 * k);
                 var r = new Rectangle(tx + ts.Width + (int)Math.Round(12 * k), top + (ts.Height - ph) / 2, pw, ph);
@@ -998,15 +1011,18 @@ namespace ITThemensammler
                 UseMnemonic = false
             });
             y += S(38);
-            Controls.Add(new Label
+            // Angezeigt wird nur Haupt.Neben; die volle Nummer mit Datum steht im Tooltip
+            var versionLabel = new Label
             {
-                Text = Texte.Get(TextId.VersionPill, Ui.Version),
+                Text = Texte.Get(TextId.VersionPill, Ui.DisplayVersion),
                 Font = new Font("Segoe UI", 10.5f),
                 ForeColor = Ui.AccentText,
                 TextAlign = ContentAlignment.MiddleCenter,
                 Location = new Point(0, y),
                 Size = new Size(W, S(26))
-            });
+            };
+            Controls.Add(versionLabel);
+            new ModernToolTip().SetToolTip(versionLabel, Texte.Get(TextId.FullVersionTip, Ui.Version));
             y += S(40);
 
             // ---------- Karte mit Eckdaten ----------
