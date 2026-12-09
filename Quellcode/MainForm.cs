@@ -55,6 +55,11 @@ namespace ITThemensammler
         /// <summary>Sprache gespeichert: Fenster schließen und in der neuen Sprache wieder öffnen (Program.Main).</summary>
         public static bool Neuaufbau;
         private readonly ModernTextBox _port;
+        // HTTPS: Art des Zertifikats, Port, gewähltes Zertifikat, Export für die Gruppenrichtlinie
+        private readonly ModernButton _httpsKnopf, _zertKnopf, _zertExport;
+        private readonly ModernTextBox _httpsPort;
+        private readonly RowRef _zertZeile;
+        private string _httpsModus = "", _httpsZertifikat = "";
         // Zugriff von außen über den Entra-Anwendungsproxy (Microsoft 365)
         private readonly CardPanel _cardProxy;
         private readonly ModernCheck _proxyAn;
@@ -181,6 +186,21 @@ namespace ITThemensammler
             _port.Box.MaxLength = 5;
             _port.Box.TextChanged += (s, e) => { _error.Text = ""; GeaendertAnzeigen(); };
             AddRow(_cardServer, Texte.Get(TextId.PortTitle), Texte.Get(TextId.PortHint), _port);
+            _httpsKnopf = new ModernButton(HttpsModusText(""), '\0', false, k) { DropDown = true, FixedWidth = S(260) };
+            _httpsKnopf.UpdateSize();
+            _httpsKnopf.Click += (s, e) => HttpsMenue();
+            AddRow(_cardServer, Texte.Get(TextId.HttpsTitle), Texte.Get(TextId.HttpsHint), _httpsKnopf);
+            _httpsPort = new ModernTextBox(k) { Width = S(110) };
+            _httpsPort.Box.MaxLength = 5;
+            _httpsPort.Box.TextChanged += (s, e) => { _error.Text = ""; GeaendertAnzeigen(); };
+            AddRow(_cardServer, Texte.Get(TextId.HttpsPortTitle), Texte.Get(TextId.HttpsPortHint), _httpsPort);
+            _zertKnopf = new ModernButton(Texte.Get(TextId.HttpsCertChoose), '\0', false, k) { DropDown = true, FixedWidth = S(260) };
+            _zertKnopf.UpdateSize();
+            _zertKnopf.Click += (s, e) => ZertifikatMenue();
+            _zertZeile = AddRow(_cardServer, Texte.Get(TextId.HttpsCertTitle), Texte.Get(TextId.HttpsCertOffHint), _zertKnopf);
+            _zertExport = new ModernButton(Texte.Get(TextId.HttpsExportButton), MenuHelper.Save, false, k);
+            _zertExport.Click += (s, e) => ZertifikatExportieren();
+            AddRow(_cardServer, Texte.Get(TextId.HttpsExportTitle), Texte.Get(TextId.HttpsExportHint), _zertExport);
             // Hinweis zur Firewall (Netz „Öffentlich“, weitere Firewall), nur wenn es einen gibt
             _fwHint = new Label { ForeColor = Ui.Yellow, BackColor = Ui.Card, UseMnemonic = false, Visible = false };
             _cardServer.Controls.Add(_fwHint);
@@ -573,11 +593,15 @@ namespace ITThemensammler
 
         private string Adresse()
         {
-            int port = _test != null && _test.Laeuft ? _test.Port : Speicher.EinstellungenLesen().port;
+            var e = Speicher.EinstellungenLesen();
+            bool test = _test != null && _test.Laeuft;
+            bool https = test ? _test.HttpsPort > 0 : !Demo.Active && Https.An(e);
+            int port = test ? (https ? _test.HttpsPort : _test.Port) : (https ? e.httpsPort : e.port);
             string host;
             try { host = Demo.Active ? "server" : Dns.GetHostName(); } // Screenshots: kein echter Rechnername
             catch { host = "localhost"; }
-            return "http://" + host.ToLowerInvariant() + (port == 80 ? "" : ":" + port.ToString(CultureInfo.InvariantCulture)) + "/";
+            return (https ? "https://" : "http://") + host.ToLowerInvariant() +
+                ((https ? port == 443 : port == 80) ? "" : ":" + port.ToString(CultureInfo.InvariantCulture)) + "/";
         }
 
         private void ZustandAnzeigen()
@@ -685,7 +709,8 @@ namespace ITThemensammler
                 {
                     _test = new WebServer();
                     _test.Starten();
-                    Meldung(Texte.Get(TextId.TestStarted, Adresse()), false);
+                    if (_test.HttpsFehler != null) Meldung(Texte.Get(TextId.HttpsNotRunning, _test.HttpsFehler), true);
+                    else Meldung(Texte.Get(TextId.TestStarted, Adresse()), false);
                 }
                 catch (Exception ex)
                 {
@@ -720,6 +745,11 @@ namespace ITThemensammler
             _proxyIps.Text = string.Join(", ", _gespeichert.proxyIps.ToArray());
             _kopfUpn.Text = _gespeichert.proxyKopfUpn;
             _kopfName.Text = _gespeichert.proxyKopfName;
+            _httpsModus = _gespeichert.httpsModus;
+            _httpsZertifikat = _gespeichert.httpsZertifikat;
+            _httpsKnopf.Text = HttpsModusText(_httpsModus);
+            _httpsPort.Text = _gespeichert.httpsPort.ToString(CultureInfo.InvariantCulture);
+            HttpsFelderSchalten();
             _sprache = Texte.Parse(_gespeichert.sprache);
             _spracheKnopf.Text = SpracheText(_sprache);
             _updAuto.Checked = _gespeichert.updateAuto != false;
@@ -778,7 +808,8 @@ namespace ITThemensammler
 
         private void GeaendertAnzeigen()
         {
-            bool geaendert = _port.Text.Trim() != _gespeicherterPort.ToString(CultureInfo.InvariantCulture) || ProxyGeaendert() || SpracheGeaendert() || UpdatesGeaendert();
+            bool geaendert = _port.Text.Trim() != _gespeicherterPort.ToString(CultureInfo.InvariantCulture) || ProxyGeaendert() || HttpsGeaendert() ||
+                SpracheGeaendert() || UpdatesGeaendert();
             _save.Enabled = geaendert;
             _cancel.Enabled = geaendert;
         }
@@ -820,14 +851,167 @@ namespace ITThemensammler
                 item.Checked = wahl == _sprache;
                 menu.Items.Add(item);
             }
+            MenueZeigen(menu, _spracheKnopf);
+        }
+
+        /// <summary>Auswahlmenü unter dem Knopf zeigen; reicht der Platz unten nicht, nach oben öffnen (Bildschirm des Knopfs).</summary>
+        private void MenueZeigen(ContextMenuStrip menu, Control knopf)
+        {
             menu.Closed += (o, a) => BeginInvoke(new Action(menu.Dispose));
-            // auf dem Bildschirm des Auswahlfelds bleiben; reicht der Platz unten nicht, nach oben öffnen
             menu.PerformLayout();
             var groesse = menu.GetPreferredSize(Size.Empty);
-            var wa = Screen.FromControl(_spracheKnopf).WorkingArea;
-            var unten = _spracheKnopf.PointToScreen(new Point(0, _spracheKnopf.Height + S(2)));
-            if (unten.Y + groesse.Height > wa.Bottom) menu.Show(_spracheKnopf, new Point(0, -S(2)), ToolStripDropDownDirection.AboveRight);
-            else menu.Show(_spracheKnopf, new Point(0, _spracheKnopf.Height + S(2)), ToolStripDropDownDirection.BelowRight);
+            var wa = Screen.FromControl(knopf).WorkingArea;
+            var unten = knopf.PointToScreen(new Point(0, knopf.Height + S(2)));
+            if (unten.Y + groesse.Height > wa.Bottom) menu.Show(knopf, new Point(0, -S(2)), ToolStripDropDownDirection.AboveRight);
+            else menu.Show(knopf, new Point(0, knopf.Height + S(2)), ToolStripDropDownDirection.BelowRight);
+        }
+
+        // ------------------------------------------------------------------ HTTPS
+
+        private static string HttpsModusText(string modus)
+        {
+            return Texte.Get(modus == Https.ModusEigen ? TextId.HttpsOwn : modus == Https.ModusSpeicher ? TextId.HttpsStore : TextId.HttpsOff);
+        }
+
+        private void HttpsMenue()
+        {
+            var mb = new ModernMenuBuilder(this);
+            var menu = mb.CreateMenu();
+            foreach (string option in new[] { "", Https.ModusEigen, Https.ModusSpeicher })
+            {
+                string wahl = option;
+                var item = mb.Item(HttpsModusText(wahl), '\0', () =>
+                {
+                    _httpsModus = wahl;
+                    _httpsKnopf.Text = HttpsModusText(wahl);
+                    _error.Text = "";
+                    HttpsFelderSchalten();
+                    GeaendertAnzeigen();
+                });
+                item.Radio = true;
+                item.Checked = wahl == _httpsModus;
+                menu.Items.Add(item);
+            }
+            MenueZeigen(menu, _httpsKnopf);
+        }
+
+        private void ZertifikatMenue()
+        {
+            var mb = new ModernMenuBuilder(this);
+            var menu = mb.CreateMenu();
+            var liste = Https.Auswahl();
+            if (liste.Count == 0)
+            {
+                var leer = mb.Item(Texte.Get(TextId.HttpsCertNone), '\0', () => { });
+                leer.Enabled = false;
+                menu.Items.Add(leer);
+            }
+            foreach (var c in liste)
+            {
+                string fingerabdruck = c.Thumbprint;
+                var item = mb.Item(Https.Beschreibung(c), '\0', () =>
+                {
+                    _httpsZertifikat = fingerabdruck;
+                    _error.Text = "";
+                    HttpsFelderSchalten();
+                    GeaendertAnzeigen();
+                });
+                item.Radio = true;
+                item.Checked = string.Equals(fingerabdruck, _httpsZertifikat, StringComparison.OrdinalIgnoreCase);
+                menu.Items.Add(item);
+            }
+            MenueZeigen(menu, _zertKnopf);
+        }
+
+        /// <summary>Zertifikat zur gewählten Art: eigenes (falls schon erzeugt) bzw. das gewählte aus dem Computerspeicher.</summary>
+        private System.Security.Cryptography.X509Certificates.X509Certificate2 HttpsZertifikat()
+        {
+            try
+            {
+                if (_httpsModus == Https.ModusEigen) return Https.Eigenes();
+                if (_httpsModus == Https.ModusSpeicher) return Https.AusSpeicher(_httpsZertifikat);
+            }
+            catch { }
+            return null;
+        }
+
+        /// <summary>Felder je nach Art freigeben; Knopf und Erklärung zeigen das Zertifikat (sofort, übernommen erst beim Speichern).</summary>
+        private void HttpsFelderSchalten()
+        {
+            bool an = _httpsModus.Length > 0;
+            var c = Demo.Active ? null : HttpsZertifikat();
+            _httpsPort.Enabled = an;
+            _zertKnopf.Enabled = _httpsModus == Https.ModusSpeicher;
+            _zertExport.Enabled = an && !Demo.Active && (_httpsModus == Https.ModusEigen || c != null);
+            string knopf, text;
+            if (!an)
+            {
+                knopf = Texte.Get(TextId.HttpsCertChoose);
+                text = Texte.Get(TextId.HttpsCertOffHint);
+            }
+            else if (c != null)
+            {
+                knopf = Https.Name(c);
+                text = Https.Beschreibung(c);
+            }
+            else if (_httpsModus == Https.ModusEigen)
+            {
+                var namen = Https.Namen();
+                knopf = namen.Count > 0 ? namen[0] : Texte.Get(TextId.HttpsOwn);
+                text = Texte.Get(TextId.HttpsCertOwnNew, string.Join(", ", namen.ToArray()));
+            }
+            else
+            {
+                knopf = Texte.Get(TextId.HttpsCertChoose);
+                text = Texte.Get(_httpsZertifikat.Length > 0 ? TextId.HttpsCertMissing : Https.Auswahl().Count == 0 ? TextId.HttpsCertNone : TextId.HttpsCertStoreHint);
+            }
+            _zertKnopf.Text = knopf;
+            _zertZeile.Desc.Text = text;
+            if (IsHandleCreated) Anordnen();
+        }
+
+        private bool HttpsGeaendert()
+        {
+            if (_gespeichert == null) return false;
+            if (_httpsModus != _gespeichert.httpsModus) return true;
+            if (_httpsModus.Length == 0) return false;
+            if (_httpsPort.Text.Trim() != _gespeichert.httpsPort.ToString(CultureInfo.InvariantCulture)) return true;
+            return _httpsModus == Https.ModusSpeicher && !string.Equals(_httpsZertifikat, _gespeichert.httpsZertifikat, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Zertifikat als .cer (ohne privaten Schlüssel) speichern, z. B. für die Gruppenrichtlinie; das eigene wird bei Bedarf erzeugt.</summary>
+        private void ZertifikatExportieren()
+        {
+            try
+            {
+                Cursor = Cursors.WaitCursor;
+                var c = _httpsModus == Https.ModusEigen ? Https.EigenesSicherstellen() : HttpsZertifikat();
+                Cursor = Cursors.Default;
+                if (c == null) { Meldung(Texte.Get(TextId.HttpsNoCertSelected), true); return; }
+                HttpsFelderSchalten();
+                using (var dlg = new SaveFileDialog
+                {
+                    Title = Texte.Get(TextId.HttpsExportTitle),
+                    Filter = Texte.Get(TextId.HttpsExportFilter),
+                    FileName = Rx.Replace(Https.Name(c), "[^A-Za-z0-9._-]", "_") + ".cer",
+                    OverwritePrompt = true
+                })
+                {
+                    if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                    File.WriteAllBytes(dlg.FileName, c.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Cert));
+                    Speicher.Protokoll("HTTPS: Zertifikat exportiert (" + Https.Name(c) + ")");
+                    Meldung(Texte.Get(TextId.HttpsExported, dlg.FileName), false);
+                }
+            }
+            catch (Exception ex)
+            {
+                Speicher.Fehler("Zertifikat exportieren", ex);
+                Meldung(ex.Message.Split('\n')[0].Trim(), true);
+            }
+            finally
+            {
+                Cursor = Cursors.Default;
+            }
         }
 
         private void Speichern()
@@ -863,9 +1047,24 @@ namespace ITThemensammler
                         return;
                     }
             }
+            string httpsModus = _httpsModus, httpsZertifikat = _httpsZertifikat ?? "";
+            bool httpsAn = httpsModus.Length > 0;
+            int httpsPort;
+            if (!int.TryParse(_httpsPort.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out httpsPort) || httpsPort < 1 || httpsPort > 65535)
+            {
+                if (httpsAn) { _error.Text = Texte.Get(TextId.HttpsPortInvalid); return; }
+                httpsPort = _gespeichert.httpsPort;
+            }
+            if (httpsAn)
+            {
+                if (httpsPort == port) { _error.Text = Texte.Get(TextId.HttpsPortSame, port); return; }
+                if (proxyAn && httpsPort == proxyPort) { _error.Text = Texte.Get(TextId.HttpsPortSame, proxyPort); return; }
+                if (httpsModus == Https.ModusSpeicher && httpsZertifikat.Length == 0) { _error.Text = Texte.Get(TextId.HttpsNoCertSelected); return; }
+            }
             bool proxyGeaendert = ProxyGeaendert();
+            bool httpsGeaendert = HttpsGeaendert();
             bool spracheGeaendert = SpracheGeaendert();
-            bool serverGeaendert = port != _gespeicherterPort || proxyGeaendert;
+            bool serverGeaendert = port != _gespeicherterPort || proxyGeaendert || httpsGeaendert;
             bool updatesGeaendert = UpdatesGeaendert();
             bool updAuto = _updAuto.Checked, updInstall = _updAuto.Checked && _updInstall.Checked;
             bool installNeu = updInstall && !(_gespeichert.updateAuto != false && _gespeichert.updateAutoInstall == true);
@@ -883,12 +1082,25 @@ namespace ITThemensammler
                 _error.Text = Texte.Get(TextId.PortInUse, proxyPort);
                 return;
             }
+            bool httpsPortNeu = httpsAn && (!Https.An(_gespeichert) || httpsPort != _gespeichert.httpsPort);
+            if (httpsPortNeu && PortBelegt(httpsPort))
+            {
+                _error.Text = Texte.Get(TextId.PortInUse, httpsPort);
+                return;
+            }
+            bool httpsAltAn = Https.An(_gespeichert);
+            int httpsAltPort = _gespeichert.httpsPort;
             try
             {
                 Cursor = Cursors.WaitCursor;
+                // eigenes Zertifikat gleich hier erzeugen: Fehler erscheinen sofort im Fenster
+                if (httpsGeaendert && httpsModus == Https.ModusEigen && !Demo.Active) Https.EigenesSicherstellen();
                 Speicher.EinstellungenAendern(e =>
                 {
                     e.port = port;
+                    e.httpsModus = httpsModus;
+                    e.httpsPort = httpsPort;
+                    e.httpsZertifikat = httpsZertifikat;
                     e.proxyAn = proxyAn;
                     e.proxyPort = proxyPort;
                     e.proxyIps = ips;
@@ -898,6 +1110,9 @@ namespace ITThemensammler
                     e.updateAuto = updAuto;
                     e.updateAutoInstall = updInstall;
                 });
+                // HTTPS aus oder anderer Port: alte Bindung des Zertifikats lösen
+                if (httpsAltAn && (!httpsAn || httpsPort != httpsAltPort) && !Demo.Active) Https.Loesen(httpsAltPort);
+                if (serverGeaendert) _fwPort = -1; // Firewall-Hinweis neu ermitteln (Ports der Regel)
                 if (serverGeaendert && z != DienstZustand.NichtEingerichtet && z != DienstZustand.Unbekannt)
                 {
                     DienstSteuerung.FirewallSetzen(port);
@@ -911,6 +1126,9 @@ namespace ITThemensammler
                 }
                 if (spracheGeaendert) Speicher.Protokoll("Sprache geändert auf " + (sprache == Sprache.Auto ? "Automatisch" : Texte.Name(sprache)));
                 if (port != _gespeicherterPort) Speicher.Protokoll("Port geändert auf " + port);
+                if (httpsGeaendert)
+                    Speicher.Protokoll("HTTPS " + (!httpsAn ? "aus" : "an (" + (httpsModus == Https.ModusEigen ? "eigenes Zertifikat" : "Zertifikat " + httpsZertifikat) +
+                        "), Port " + httpsPort));
                 if (proxyGeaendert)
                     Speicher.Protokoll("Zugriff von außen (Anwendungsproxy) " + (proxyAn ? "an: Port " + proxyPort + ", Connector " + string.Join(", ", ips.ToArray()) : "aus"));
                 EinstellungenLaden();

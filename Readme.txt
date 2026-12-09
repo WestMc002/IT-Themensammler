@@ -33,17 +33,16 @@ Setting up at the customer
    C:\Program Files\IT-Themensammler and set up as the service
    "IT-Themensammler" (service name ITThemensammler):
    starts automatically (delayed) with Windows, even when no one is signed in,
-   restarts after errors, firewall rule for the port (TCP only, this program
-   only, domain and private networks, only from the local subnet and private
-   address ranges).
+   restarts after errors, firewall rule for the port (TCP only, program
+   "System" = Windows web server, domain and private networks, only from the
+   local subnet and private address ranges).
 5. Give the address shown (e.g. http://server:8080/) to the staff.
 To try it out without the service: "Test run" – the web server then only runs
-while the admin window is open. The firewall rule only applies to the
-service's program, so in a test run the web server may only be reachable on
-this computer.
+while the admin window is open. If the service is set up, its firewall rule
+also covers the test run.
 New version: run the new EXE and choose "Update service".
-"Remove" deletes the service, the firewall rule and the program folder under
-C:\Program Files – the data is kept.
+"Remove" deletes the service, the firewall rule, the HTTPS binding and the
+program folder under C:\Program Files – the data is kept.
 
 Language
 The admin window and the web interface are available in German and English.
@@ -126,6 +125,26 @@ in Windows, not here.
 Windows sign-in only applies to the address /api/domaene; everything else
 (including /api/status) works without Windows sign-in. The session lasts
 10 hours from the last action. Sign-ins are recorded in Protokoll.log.
+HTTPS (encrypted connection)
+Admin window › card "Web server" › "HTTPS":
+- "Own certificate": IT-Themensammler creates a certificate for this
+  computer (full and short name, valid for 10 years, key not exportable).
+  "Export certificate" saves it as a .cer file. Distribute it via Group
+  Policy (Computer Configuration › Policies › Windows Settings › Security
+  Settings › Public Key Policies › Trusted Root Certification Authorities);
+  domain PCs then show no warning.
+- "Certificate from the computer store": e.g. from the domain's
+  certification authority (AD CS, has to be installed separately). The
+  certificate needs the computer name as a subject alternative name (DNS),
+  a private key and the purpose server authentication. When the
+  certification authority renews it, the service picks up the new one
+  automatically (at start and every 6 hours).
+HTTPS runs on its own port (default 8443); the previous port redirects to
+HTTPS, so old links keep working. The firewall rule allows both ports.
+Devices outside the domain don't know the certificate and show a warning.
+If HTTPS fails (e.g. certificate expired), the web interface keeps running
+over HTTP; the reason is in Event Viewer (ID 1104) and in Fehler.log.
+External access (application proxy) stays on HTTP.
 External access with Microsoft 365 (Entra application proxy)
 Staff can also reach the web interface from outside through a Microsoft
 address (…msappproxy.net, HTTPS) and sign in there with their Microsoft 365
@@ -273,6 +292,7 @@ Monitoring
     1101  Warning      error in a request (details in Fehler.log)
     1102  Error        daten.json or einstellungen.json not readable
     1103  Warning      sync of the users with Active Directory failed
+    1104  Warning      HTTPS not set up, web interface only over HTTP
   Warnings and errors with the same ID at most every 10 minutes.
 - Additionally in the monitoring program: service "ITThemensammler" running.
 - If the service fails, Windows restarts it (after 1, 1 and 5 minutes).

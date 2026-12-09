@@ -64,6 +64,12 @@ namespace ITThemensammler
         public int ProxyPort { get; private set; }
 
         public int Port { get; private set; }
+        /// <summary>HTTPS-Port (0 = aus); der Port oben leitet dann auf HTTPS um.</summary>
+        public int HttpsPort { get; private set; }
+        /// <summary>Warum HTTPS nicht läuft, obwohl eingeschaltet (sonst null).</summary>
+        public string HttpsFehler { get; private set; }
+        private string _httpsZertifikat;
+        private System.Threading.Timer _httpsTimer;
 
         private sealed class Sitzung
         {
@@ -125,6 +131,26 @@ namespace ITThemensammler
             var einst = Speicher.EinstellungenLesen();
             ProxyPort = port == 0 && einst.proxyAn == true && einst.proxyPort != Port ? einst.proxyPort : 0;
             if (ProxyPort > 0) l.Prefixes.Add("http://+:" + ProxyPort.ToString(CultureInfo.InvariantCulture) + "/");
+            // HTTPS: Zertifikat binden; geht das nicht, läuft die Weboberfläche weiter über HTTP (Hinweis in Ereignisanzeige und Fenster)
+            HttpsPort = 0;
+            HttpsFehler = null;
+            if (port == 0 && Https.An(einst))
+            {
+                try
+                {
+                    if (einst.httpsPort == Port || einst.httpsPort == ProxyPort)
+                        throw new InvalidOperationException(Texte.Get(TextId.HttpsPortSame, einst.httpsPort));
+                    _httpsZertifikat = Https.Einrichten(einst, einst.httpsPort).Thumbprint;
+                    HttpsPort = einst.httpsPort;
+                    l.Prefixes.Add("https://+:" + HttpsPort.ToString(CultureInfo.InvariantCulture) + "/");
+                }
+                catch (Exception ex)
+                {
+                    HttpsFehler = ex.Message.Split('\n')[0].Trim();
+                    Speicher.Fehler("HTTPS einrichten", ex);
+                    Ereignis.Schreiben(Ereignis.HttpsFehler, System.Diagnostics.EventLogEntryType.Warning, TextId.EvHttpsError, HttpsFehler);
+                }
+            }
             // Windows-Anmeldung nur für die Domänen-Anmeldung, sonst bliebe die Seite auf Rechnern ohne Domäne nicht frei erreichbar
             l.AuthenticationSchemeSelectorDelegate = req =>
                 string.Equals(req.Url.AbsolutePath, DomaenePfad, StringComparison.OrdinalIgnoreCase) && req.HttpMethod == "POST" &&
@@ -139,7 +165,14 @@ namespace ITThemensammler
             {
                 l.Close();
                 if (ex.ErrorCode == 5) throw new InvalidOperationException(Texte.Get(TextId.PortNoPermission, Port), ex);
-                if (ex.ErrorCode == 32 || ex.ErrorCode == 183) throw new InvalidOperationException(Texte.Get(TextId.PortAlreadyUsed, ProxyPort > 0 ? Texte.Get(TextId.PortOr, Port, ProxyPort) : Port.ToString(CultureInfo.InvariantCulture)), ex);
+                if (ex.ErrorCode == 32 || ex.ErrorCode == 183)
+                {
+                    var belegt = new List<string> { Port.ToString(CultureInfo.InvariantCulture) };
+                    if (HttpsPort > 0) belegt.Add(HttpsPort.ToString(CultureInfo.InvariantCulture));
+                    if (ProxyPort > 0) belegt.Add(ProxyPort.ToString(CultureInfo.InvariantCulture));
+                    string liste = belegt.Count == 1 ? belegt[0] : Texte.Get(TextId.PortOr, string.Join(", ", belegt.Take(belegt.Count - 1).ToArray()), belegt[belegt.Count - 1]);
+                    throw new InvalidOperationException(Texte.Get(TextId.PortAlreadyUsed, liste), ex);
+                }
                 throw new InvalidOperationException(Texte.Get(TextId.WebServerStartFailed, Port, ex.Message), ex);
             }
             _listener = l;
@@ -147,17 +180,21 @@ namespace ITThemensammler
             _gestartet = DateTime.Now;
             _thread = new Thread(Schleife) { IsBackground = true, Name = "Webserver" };
             _thread.Start();
+            // verlängertes Zertifikat (Zertifizierungsstelle) bzw. bald ablaufendes eigenes: alle 6 Stunden prüfen und neu binden
+            if (HttpsPort > 0) _httpsTimer = new System.Threading.Timer(o => HttpsPruefen(), null, TimeSpan.FromHours(6), TimeSpan.FromHours(6));
             if (!Demo.Active)
             {
                 AdAbgleich.Starten();
                 Aufraeumen.Starten();
             }
-            Speicher.Protokoll("Webserver gestartet auf Port " + Port + (ProxyPort > 0 ? ", Anwendungsproxy auf Port " + ProxyPort : ""));
+            Speicher.Protokoll("Webserver gestartet auf Port " + Port + (HttpsPort > 0 ? ", HTTPS auf Port " + HttpsPort : "") +
+                (ProxyPort > 0 ? ", Anwendungsproxy auf Port " + ProxyPort : ""));
         }
 
         public void Stoppen()
         {
             if (_listener == null) return;
+            if (_httpsTimer != null) { _httpsTimer.Dispose(); _httpsTimer = null; }
             AdAbgleich.Beenden();
             Aufraeumen.Beenden();
             _laeuft = false;
@@ -165,6 +202,27 @@ namespace ITThemensammler
             try { _listener.Close(); } catch { }
             _listener = null;
             Speicher.Protokoll("Webserver beendet");
+        }
+
+        /// <summary>Hat sich das Zertifikat geändert (Verlängerung, neues eigenes), an den HTTPS-Port binden.</summary>
+        private void HttpsPruefen()
+        {
+            try
+            {
+                if (!_laeuft || HttpsPort == 0) return;
+                var e = Speicher.EinstellungenLesen();
+                if (!Https.An(e)) return;
+                var c = Https.Einrichten(e, HttpsPort);
+                if (string.Equals(c.Thumbprint, _httpsZertifikat, StringComparison.OrdinalIgnoreCase)) return;
+                _httpsZertifikat = c.Thumbprint;
+                Speicher.Protokoll("HTTPS: Zertifikat neu gebunden (" + Https.Name(c) + ", gültig bis " +
+                    c.NotAfter.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ")");
+            }
+            catch (Exception ex)
+            {
+                Speicher.Fehler("HTTPS-Zertifikat prüfen", ex);
+                Ereignis.Schreiben(Ereignis.HttpsFehler, System.Diagnostics.EventLogEntryType.Warning, TextId.EvHttpsError, ex.Message.Split('\n')[0].Trim());
+            }
         }
 
         private void Schleife()
@@ -235,6 +293,12 @@ namespace ITThemensammler
         {
             string pfad = ctx.Request.Url.AbsolutePath;
             string methode = ctx.Request.HttpMethod;
+            // mit HTTPS: Anfragen über HTTP umleiten (nicht der Port des Anwendungsproxys)
+            if (HttpsPort > 0 && !ctx.Request.IsSecureConnection && !ViaProxy(ctx))
+            {
+                ZuHttps(ctx);
+                return;
+            }
             try
             {
                 // Proxy-Port: nur Anfragen vom Connector (dessen Kopfzeilen tragen die Microsoft-365-Anmeldung)
@@ -265,6 +329,26 @@ namespace ITThemensammler
                     TextId.EvRequestError, ctx.Request.HttpMethod, pfad, ex.Message);
                 try { Antworten(ctx, 500, new { fehler = Texte.Get(TextId.WebInternalError) }); } catch { }
             }
+        }
+
+        /// <summary>
+        /// Umleitung auf dieselbe Adresse mit HTTPS. Vorübergehend (302/307), damit Browser nach dem Ausschalten von HTTPS
+        /// nicht weiter umleiten; 307 behält Methode und Inhalt.
+        /// </summary>
+        private void ZuHttps(HttpListenerContext ctx)
+        {
+            try
+            {
+                var u = ctx.Request.Url;
+                string ziel = "https://" + u.Host + (HttpsPort == 443 ? "" : ":" + HttpsPort.ToString(CultureInfo.InvariantCulture)) + u.PathAndQuery;
+                string m = ctx.Request.HttpMethod;
+                ctx.Response.StatusCode = m == "GET" || m == "HEAD" ? 302 : 307;
+                ctx.Response.RedirectLocation = ziel;
+                ctx.Response.AppendHeader("Cache-Control", "no-store");
+                ctx.Response.ContentLength64 = 0;
+                ctx.Response.Close();
+            }
+            catch { try { ctx.Response.Abort(); } catch { } }
         }
 
         private void Datei(HttpListenerContext ctx, string pfad)

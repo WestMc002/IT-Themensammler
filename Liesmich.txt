@@ -30,17 +30,16 @@ Einrichten beim Kunden
    C:\Program Files\IT-Themensammler kopiert und als Dienst
    "IT-Themensammler" (Dienstname ITThemensammler) eingerichtet:
    Start automatisch (verzögert) mit Windows, auch ohne angemeldeten Benutzer,
-   Neustart bei Fehlern, Firewall-Regel für den Port (nur TCP, nur dieses
-   Programm, Domäne und Privat, nur aus dem eigenen Teilnetz und privaten
-   Adressbereichen).
+   Neustart bei Fehlern, Firewall-Regel für den Port (nur TCP, Programm
+   "System" = Webserver von Windows, Domäne und Privat, nur aus dem eigenen
+   Teilnetz und privaten Adressbereichen).
 5. Die angezeigte Adresse (z. B. http://server:8080/) an die Mitarbeiter geben.
 Zum Ausprobieren ohne Dienst: "Testweise starten" – der Webserver läuft dann
-nur, solange das Verwaltungsfenster offen ist. Die Firewall-Regel gilt nur
-für das Programm des Dienstes; testweise ist der Webserver deshalb
-eventuell nur auf diesem Rechner erreichbar.
+nur, solange das Verwaltungsfenster offen ist. Ist der Dienst eingerichtet,
+gilt seine Firewall-Regel auch für den Testbetrieb.
 Neue Version: neue EXE starten und "Dienst aktualisieren" wählen.
-"Entfernen" löscht Dienst, Firewall-Regel und den Programmordner unter
-C:\Program Files – die Daten bleiben erhalten.
+"Entfernen" löscht Dienst, Firewall-Regel, HTTPS-Bindung und den
+Programmordner unter C:\Program Files – die Daten bleiben erhalten.
 
 Sprache
 Verwaltungsfenster und Weboberfläche gibt es auf Deutsch und Englisch. Die
@@ -120,6 +119,27 @@ Kennwort eines Windows-Kontos wird in Windows geändert, nicht hier.
 Die Windows-Anmeldung gilt nur für die Adresse /api/domaene; alles andere
 (auch /api/status) bleibt ohne Windows-Anmeldung. Die Sitzung gilt 10 Stunden
 ab der letzten Aktion. Anmeldungen stehen in Protokoll.log.
+HTTPS (verschlüsselte Verbindung)
+Verwaltungsfenster › Karte "Webserver" › "HTTPS":
+- "Eigenes Zertifikat": Der Themensammler erzeugt ein Zertifikat für diesen
+  Rechner (voller und kurzer Name, 10 Jahre gültig, Schlüssel nicht
+  exportierbar). "Zertifikat exportieren" speichert es als .cer-Datei. Per
+  Gruppenrichtlinie verteilen (Computerkonfiguration › Richtlinien ›
+  Windows-Einstellungen › Sicherheitseinstellungen › Richtlinien für
+  öffentliche Schlüssel › Vertrauenswürdige Stammzertifizierungsstellen),
+  dann zeigen Domänen-PCs keine Warnung.
+- "Zertifikat aus dem Computerspeicher": z. B. von der Zertifizierungsstelle
+  der Domäne (AD CS, muss eigens installiert werden). Das Zertifikat braucht
+  den Rechnernamen als alternativen Namen (DNS), einen privaten Schlüssel und
+  den Zweck Serverauthentifizierung. Verlängert die Zertifizierungsstelle es,
+  übernimmt der Dienst das neue automatisch (beim Start und alle 6 Stunden).
+HTTPS läuft auf einem eigenen Port (Standard 8443); der bisherige Port leitet
+auf HTTPS um, alte Links funktionieren also weiter. Die Firewall-Regel gibt
+beide Ports frei. Geräte außerhalb der Domäne kennen das Zertifikat nicht und
+zeigen eine Warnung. Klappt HTTPS nicht (z. B. Zertifikat abgelaufen), läuft
+die Weboberfläche weiter über HTTP; der Grund steht in der Ereignisanzeige
+(ID 1104) und in Fehler.log. Der Zugriff von außen (Anwendungsproxy) bleibt
+bei HTTP.
 Zugriff von außen mit Microsoft 365 (Entra-Anwendungsproxy)
 Mitarbeiter erreichen die Weboberfläche auch von unterwegs über eine Adresse
 von Microsoft (…msappproxy.net, HTTPS) und melden sich dort mit ihrem
@@ -265,6 +285,7 @@ Termins) für den Vor-Ort-Termin.
     1101  Warnung      Fehler bei einer Anfrage (Einzelheiten in Fehler.log)
     1102  Fehler       daten.json bzw. einstellungen.json nicht lesbar
     1103  Warnung      Abgleich der Benutzer mit dem Active Directory fehlgeschlagen
+    1104  Warnung      HTTPS nicht eingerichtet, Weboberfläche nur über HTTP
   Warnungen und Fehler gleicher ID höchstens alle 10 Minuten. Jeder Eintrag
   steht in beiden Sprachen, Deutsch zuerst, darunter Englisch, unabhängig von
   der Einstellung "Sprache".
@@ -348,6 +369,14 @@ aktualisieren". Das ZIP enthält dafür im Ordner "Update-von-1.22" eine Kopie
 der EXE unter dem früheren Namen (nur für das Update älterer Versionen).
 
 Versionen
+1.48  HTTPS für die Weboberfläche: eigenes Zertifikat (Export für die
+      Gruppenrichtlinie) oder Zertifikat aus dem Computerspeicher, z. B. von
+      der Zertifizierungsstelle der Domäne; eigener Port, der bisherige leitet
+      auf HTTPS um. Firewall: Die Regel gilt jetzt für das Programm "System"
+      statt für den Pfad der EXE. Der Webserver läuft über den Webserver von
+      Windows (http.sys); mit dem EXE-Pfad war er von anderen Geräten aus nicht
+      erreichbar, auch nicht nach einer Portänderung. Der Dienst korrigiert
+      vorhandene Regeln beim Start selbst
 1.47  Kurze Versionsnummer: angezeigt wird nur Haupt.Neben (z. B. 1.47), auch
       in der Weboberfläche, im Release und im Namen des Pakets; die volle
       Nummer mit Datum steht im Info-Fenster im Tooltip der Version

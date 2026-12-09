@@ -87,7 +87,7 @@ namespace ITThemensammler
     {
         public const string Quelle = AppInfo.Name;
         public const int Gestartet = 1000, Beendet = 1001, Eingerichtet = 1002, Aktualisiert = 1003, Entfernt = 1004;
-        public const int Startfehler = 1100, Anfragefehler = 1101, Datenfehler = 1102, AdFehler = 1103;
+        public const int Startfehler = 1100, Anfragefehler = 1101, Datenfehler = 1102, AdFehler = 1103, HttpsFehler = 1104;
 
         private static readonly Dictionary<int, DateTime> Zuletzt = new Dictionary<int, DateTime>();
 
@@ -265,12 +265,19 @@ namespace ITThemensammler
             Ereignis.Schreiben(Ereignis.Aktualisiert, EventLogEntryType.Information, TextId.EvUpdated, Ui.DisplayVersion);
         }
 
-        /// <summary>Dienst und Firewall-Regel entfernen. Die Daten im Datenordner bleiben erhalten.</summary>
+        /// <summary>Dienst, Firewall-Regel und HTTPS-Bindung entfernen. Die Daten im Datenordner bleiben erhalten.</summary>
         public static void Entfernen()
         {
             Beenden();
             Sc("delete " + Dienst.DienstName);
             FirewallEntfernen();
+            // HTTPS: Bindung am Port lösen; das Zertifikat bleibt im Computerspeicher (z. B. per Gruppenrichtlinie verteilt)
+            try
+            {
+                var e = Speicher.EinstellungenLesen();
+                if (Https.An(e)) Https.Loesen(e.httpsPort);
+            }
+            catch { }
             // Programmordner aufräumen (nur, wenn das Verwaltungsfenster nicht selbst von dort läuft)
             try
             {
@@ -359,27 +366,39 @@ namespace ITThemensammler
             "LocalSubnet", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10", "fc00::/7", "fe80::/10"
         };
 
+        /// <summary>Programm der Firewall-Regeln: http.sys nimmt die Verbindungen im Prozess „System“ an.</summary>
+        private const string FwProgramm = "System";
+
         private const int FwTcp = 6, FwDomaene = 1, FwPrivat = 2, FwOeffentlich = 4;
 
         /// <summary>
-        /// Eingehende Verbindungen auf den Port erlauben, vorhandene Regeln ersetzen. Nur TCP, nur das Programm des Dienstes,
-        /// nur die Profile Domäne und Privat, edge=no; Hauptregel nur für lokale Adressen, Proxy-Regel nur für die Connector-IPs.
+        /// Eingehende Verbindungen auf den Port (mit HTTPS auch auf den HTTPS-Port) erlauben, vorhandene Regeln ersetzen.
+        /// Nur TCP, nur das Programm „System“ (http.sys), nur die Profile Domäne und Privat, edge=no; Hauptregel nur für
+        /// lokale Adressen, Proxy-Regel nur für die Connector-IPs.
         /// </summary>
         public static void FirewallSetzen(int port)
         {
-            string exe = ProgrammPfad;
-            if (exe.IndexOf('"') >= 0) throw new InvalidOperationException(Texte.Get(TextId.PathHasQuote));
+            // Der Webserver läuft über http.sys (HttpListener): eingehende Verbindungen gehören dem
+            // Prozess „System“, nicht der EXE. Eine Regel mit dem Pfad der EXE greift deshalb nie.
             FirewallEntfernen();
-            Ausfuehren(Netsh, "advfirewall firewall add rule name=\"" + FirewallRegel + "\" dir=in action=allow protocol=TCP localport=" +
-                port.ToString(CultureInfo.InvariantCulture) + " remoteip=" + string.Join(",", LokaleBereiche) +
-                " profile=domain,private edge=no program=\"" + exe + "\" enable=yes", false);
-            // Zugriff von außen: Port für den Anwendungsproxy nur für die Connector-Server
             var e = Speicher.EinstellungenLesen();
+            Ausfuehren(Netsh, "advfirewall firewall add rule name=\"" + FirewallRegel + "\" dir=in action=allow protocol=TCP localport=" +
+                string.Join(",", FirewallPorts(port, e).Select(p => p.ToString(CultureInfo.InvariantCulture)).ToArray()) +
+                " remoteip=" + string.Join(",", LokaleBereiche) +
+                " profile=domain,private edge=no program=" + FwProgramm + " enable=yes", false);
+            // Zugriff von außen: Port für den Anwendungsproxy nur für die Connector-Server
             var ips = ProxyIps(e);
             if (e.proxyAn == true && ips.Count > 0 && e.proxyPort != port)
                 Ausfuehren(Netsh, "advfirewall firewall add rule name=\"" + FirewallRegelProxy + "\" dir=in action=allow protocol=TCP localport=" +
                     e.proxyPort.ToString(CultureInfo.InvariantCulture) + " remoteip=" + string.Join(",", ips.ToArray()) +
-                    " profile=domain,private edge=no program=\"" + exe + "\" enable=yes", false);
+                    " profile=domain,private edge=no program=" + FwProgramm + " enable=yes", false);
+        }
+
+        /// <summary>Ports der Hauptregel: Webserver, mit HTTPS zusätzlich der HTTPS-Port (der erste leitet dann auf HTTPS um).</summary>
+        private static int[] FirewallPorts(int port, Einstellungen e)
+        {
+            bool https = Https.An(e) && e.httpsPort != port && !(e.proxyAn == true && e.httpsPort == e.proxyPort);
+            return https ? new[] { port, e.httpsPort } : new[] { port };
         }
 
         private static List<string> ProxyIps(Einstellungen e)
@@ -445,11 +464,11 @@ namespace ITThemensammler
                 }
                 reparieren = true;
                 if (haupt.Count == 0) return Texte.Get(TextId.FwMissing);
-                string problem = Gesamt(haupt, port, null);
+                string problem = Gesamt(haupt, FirewallPorts(port, e), null);
                 if (problem == null && proxy)
                 {
                     if (proxyRegeln.Count == 0) return Texte.Get(TextId.FwProxyMissing);
-                    problem = Gesamt(proxyRegeln, e.proxyPort, proxyIps);
+                    problem = Gesamt(proxyRegeln, new[] { e.proxyPort }, proxyIps);
                 }
                 else if (problem == null && proxyRegeln.Count > 0)
                     problem = "!" + Texte.Get(TextId.FwProxyLeftover);
@@ -464,13 +483,13 @@ namespace ITThemensammler
         }
 
         /// <summary>Mehrere Regeln gleichen Namens: eine zu weite („!“) zählt immer, sonst genügt eine passende.</summary>
-        private static string Gesamt(List<object> regeln, int port, List<string> erlaubteIps)
+        private static string Gesamt(List<object> regeln, int[] ports, List<string> erlaubteIps)
         {
             string problem = null;
             bool passend = false;
             foreach (object r in regeln)
             {
-                string p = RegelProblem(r, port, erlaubteIps);
+                string p = RegelProblem(r, ports, erlaubteIps);
                 if (p == null) passend = true;
                 else if (problem == null || p.StartsWith("!", StringComparison.Ordinal)) problem = p;
             }
@@ -479,16 +498,16 @@ namespace ITThemensammler
         }
 
         /// <summary>Problem einer Regel; „!“ am Anfang = die Regel reicht weiter als vorgesehen.</summary>
-        private static string RegelProblem(object r, int port, List<string> erlaubteIps)
+        private static string RegelProblem(object r, int[] ports, List<string> erlaubteIps)
         {
             bool an = Lesen(r, "Enabled") is bool && (bool)Lesen(r, "Enabled");
             if (!an || Zahl(Lesen(r, "Action")) != 1 || Zahl(Lesen(r, "Direction")) != 1) return Texte.Get(TextId.FwDisabled);
             string app = Convert.ToString(Lesen(r, "ApplicationName"), CultureInfo.InvariantCulture);
             if (string.IsNullOrEmpty(app)) return "!" + Texte.Get(TextId.FwAllPrograms);
-            if (!SelbePfade(app, ProgrammPfad)) return Texte.Get(TextId.FwOtherFolder);
+            if (!string.Equals(app.Trim(), FwProgramm, StringComparison.OrdinalIgnoreCase)) return Texte.Get(TextId.FwNotWebServer);
             int protokoll = Zahl(Lesen(r, "Protocol"));
             if (protokoll != FwTcp) return protokoll == 256 ? "!" + Texte.Get(TextId.FwAllProtocols) : Texte.Get(TextId.FwNotTcp);
-            string portProblem = PortProblem(Convert.ToString(Lesen(r, "LocalPorts"), CultureInfo.InvariantCulture), port);
+            string portProblem = PortProblem(Convert.ToString(Lesen(r, "LocalPorts"), CultureInfo.InvariantCulture), ports);
             if (portProblem != null) return portProblem;
             if ((Zahl(Lesen(r, "Profiles")) & FwOeffentlich) != 0) return "!" + Texte.Get(TextId.FwPublic);
             bool edge = false;
@@ -504,12 +523,12 @@ namespace ITThemensammler
         /// Genau der eigene Port = in Ordnung. Portlisten, Bereiche und Schlüsselwörter, die mehr freigeben, gelten als zu
         /// weit („!“); fehlt der eigene Port, gilt die Regel für einen anderen Port.
         /// </summary>
-        private static string PortProblem(string ports, int port)
+        private static string PortProblem(string ports, int[] erwartet)
         {
             string alle = (ports ?? "").Trim();
-            if (alle == port.ToString(CultureInfo.InvariantCulture)) return null;
             if (alle == "*") return "!" + Texte.Get(TextId.FwAllPorts);
-            bool enthalten = false, weitere = false;
+            var gefunden = new HashSet<int>();
+            bool weitere = false;
             foreach (string roh in alle.Split(','))
             {
                 string e = roh.Trim();
@@ -518,16 +537,18 @@ namespace ITThemensammler
                 if (strich > 0 && int.TryParse(e.Substring(0, strich).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out a) &&
                     int.TryParse(e.Substring(strich + 1).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out b))
                 {
-                    if (a <= port && port <= b) enthalten = true;
-                    if (a != port || b != port) weitere = true;
+                    int drin = 0;
+                    foreach (int p in erwartet.Distinct())
+                        if (a <= p && p <= b) { gefunden.Add(p); drin++; }
+                    if ((long)b - a + 1 > drin) weitere = true;
                 }
                 else if (int.TryParse(e, NumberStyles.None, CultureInfo.InvariantCulture, out a))
                 {
-                    if (a == port) enthalten = true; else weitere = true;
+                    if (erwartet.Contains(a)) gefunden.Add(a); else weitere = true;
                 }
                 else weitere = true; // Schlüsselwörter (z. B. RPC) oder Unlesbares
             }
-            if (!enthalten) return Texte.Get(TextId.FwOtherPort);
+            if (gefunden.Count < erwartet.Distinct().Count()) return Texte.Get(TextId.FwOtherPort);
             if (weitere) return "!" + Texte.Get(TextId.FwMorePorts);
             return null;
         }
@@ -702,7 +723,7 @@ namespace ITThemensammler
         }
 
         /// <summary>Systemprogramme nur über feste Pfade (nie über den Suchpfad).</summary>
-        private static string Netsh { get { return Path.Combine(Environment.SystemDirectory, "netsh.exe"); } }
+        internal static string Netsh { get { return Path.Combine(Environment.SystemDirectory, "netsh.exe"); } }
 
         private static void Sc(string argumente, bool fehlerEgal = false)
         {
@@ -710,6 +731,13 @@ namespace ITThemensammler
         }
 
         private static int Ausfuehren(string programm, string argumente, bool fehlerEgal)
+        {
+            string aus;
+            return Ausfuehren(programm, argumente, fehlerEgal, out aus);
+        }
+
+        /// <summary>Programm unsichtbar ausführen; aus = Ausgabe (Standard und Fehler).</summary>
+        internal static int Ausfuehren(string programm, string argumente, bool fehlerEgal, out string aus)
         {
             var psi = new ProcessStartInfo(programm, argumente)
             {
@@ -722,7 +750,7 @@ namespace ITThemensammler
             };
             using (var p = Process.Start(psi))
             {
-                string aus = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
+                aus = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
                 p.WaitForExit(30000);
                 if (!fehlerEgal && p.ExitCode != 0)
                     throw new InvalidOperationException(Path.GetFileName(programm) + " " + argumente + "\r\n\r\n" + aus.Trim());

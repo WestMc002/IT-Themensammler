@@ -249,6 +249,11 @@ namespace ITThemensammler
         /// <summary>Kopfzeilen, die der Anwendungsproxy schickt (headerbasiertes einmaliges Anmelden).</summary>
         public string proxyKopfUpn { get; set; }
         public string proxyKopfName { get; set; }
+        /// <summary>HTTPS: "" (aus), "eigen" (selbst erzeugtes Zertifikat) oder "speicher" (Zertifikat aus dem Computerspeicher).</summary>
+        public string httpsModus { get; set; }
+        public int httpsPort { get; set; }
+        /// <summary>Fingerabdruck des gewählten Zertifikats (nur "speicher").</summary>
+        public string httpsZertifikat { get; set; }
         /// <summary>Mitglieder dieser AD-Gruppe sind nach der Anmeldung mit dem Windows-Konto Admins (leer = aus).</summary>
         public string adAdminGruppe { get; set; }
         /// <summary>Automatisch auf GitHub nach Updates suchen (Standard: ja).</summary>
@@ -294,6 +299,9 @@ namespace ITThemensammler
             if (proxyIps == null) proxyIps = new List<string>();
             if (string.IsNullOrEmpty(proxyKopfUpn)) proxyKopfUpn = "X-Themensammler-UPN";
             if (string.IsNullOrEmpty(proxyKopfName)) proxyKopfName = "X-Themensammler-Name";
+            if (httpsModus != Https.ModusEigen && httpsModus != Https.ModusSpeicher) httpsModus = "";
+            if (httpsPort < 1 || httpsPort > 65535) httpsPort = Https.StandardPort;
+            if (httpsZertifikat == null) httpsZertifikat = "";
             if (updateLetzte == null) updateLetzte = "";
             if (updateVersion == null) updateVersion = "";
             if (updateSeite == null) updateSeite = "";
