@@ -715,11 +715,26 @@ namespace ITThemensammler
             }
         }
 
-        /// <summary>Startzeit dieses Prozesses (UTC-Ticks): Die Skripte erkennen die alte Instanz an Prozess-ID und Startzeit.</summary>
+        /// <summary>
+        /// Startzeit dieses Prozesses (UTC-Ticks) über GetProcessTimes wie Get-PidStartTicks in den Skripten
+        /// (nicht Process.StartTime): Die Skripte erkennen die alte Instanz an Prozess-ID und Startzeit.
+        /// </summary>
         private static long ProcessStartTicks
         {
-            get { try { return Process.GetCurrentProcess().StartTime.ToUniversalTime().Ticks; } catch { return 0; } }
+            get
+            {
+                try
+                {
+                    long c, e, k, u;
+                    using (var p = Process.GetCurrentProcess())
+                        return GetProcessTimes(p.Handle, out c, out e, out k, out u) ? DateTime.FromFileTimeUtc(c).Ticks : 0;
+                }
+                catch { return 0; }
+            }
         }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
 
         /// <summary>Schreibprobe mit Zufallsnamen, CreateNew und DeleteOnClose: berührt nie eine vorhandene Datei.</summary>
         private static bool CanWrite(string dir)
@@ -1023,12 +1038,23 @@ namespace ITThemensammler
         // Verwaltungsfenster wieder. New-WorkFolder nutzt auch das Update-Skript.
         private const string Loader = @"
 $ErrorActionPreference = 'Stop'
-# alte Instanz an Prozess-ID und Startzeit erkennen (eine wiederverwendete Prozess-ID gilt nicht als alte Instanz)
+# Startzeit ueber OpenProcess 0x1000 und GetProcessTimes (Process.StartTime scheitert bei Prozessen mit Adminrechten); 0 = nicht lesbar
+function Get-PidStartTicks([int]$Id) {
+  try {
+    if (-not ('ItsStartZeit' -as [type])) {
+      Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class ItsStartZeit{[DllImport(""kernel32.dll"")]static extern IntPtr OpenProcess(int a,bool b,int c);[DllImport(""kernel32.dll"")]static extern bool GetProcessTimes(IntPtr h,out long c,out long e,out long k,out long u);[DllImport(""kernel32.dll"")]static extern bool CloseHandle(IntPtr h);public static long Ticks(int id){IntPtr h=OpenProcess(0x1000,false,id);if(h==IntPtr.Zero)return 0;try{long c,e,k,u;return GetProcessTimes(h,out c,out e,out k,out u)?DateTime.FromFileTimeUtc(c).Ticks:0;}finally{CloseHandle(h);}}}'
+    }
+    return [ItsStartZeit]::Ticks($Id)
+  } catch { return 0 }
+}
+# alte Instanz an Prozess-ID und Startzeit erkennen (eine wiederverwendete Prozess-ID gilt nicht als alte Instanz;
+# gehoert die ID inzwischen einem anderen Programm, gilt die alte Instanz als beendet)
 function Test-OldInstance {
   if ($ProcessId -le 0) { return $false }
   $p = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
   if (-not $p) { return $false }
-  if ($ProcessStart -gt 0) { try { return ($p.StartTime.ToUniversalTime().Ticks -eq $ProcessStart) } catch { return $true } }
+  if ($Exe -and $p.ProcessName -and ($p.ProcessName -ne [System.IO.Path]::GetFileNameWithoutExtension($Exe))) { return $false }
+  if ($ProcessStart -gt 0) { $t = Get-PidStartTicks $ProcessId; if ($t -gt 0) { return ($t -eq $ProcessStart) } }
   return $true
 }
 # geschuetzten Arbeitsordner anlegen: Besitzer Administratoren, schreiben nur SYSTEM und Administratoren, lesen angemeldete Benutzer
@@ -1433,11 +1459,23 @@ if (-not $NoStart -and -not $noRestart) {
         // die SHA-256 gegen $ScriptHash und führt genau diese Bytes aus. Sonst nichts verändern, FEHLER ins Update.log und das
         // Verwaltungsfenster wieder starten. Grund: Mit allen Prüfungen würde die Befehlszeile bei langen Pfaden zu lang.
         private const string RepairLoader = @"
-# alte Instanz an Prozess-ID und Startzeit erkennen (eine wiederverwendete Prozess-ID gilt nicht als alte Instanz)
+# Startzeit ueber OpenProcess 0x1000 und GetProcessTimes (Process.StartTime scheitert bei Prozessen mit Adminrechten); 0 = nicht lesbar
+function Get-PidStartTicks([int]$Id) {
+  try {
+    if (-not ('ItsStartZeit' -as [type])) {
+      Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class ItsStartZeit{[DllImport(""kernel32.dll"")]static extern IntPtr OpenProcess(int a,bool b,int c);[DllImport(""kernel32.dll"")]static extern bool GetProcessTimes(IntPtr h,out long c,out long e,out long k,out long u);[DllImport(""kernel32.dll"")]static extern bool CloseHandle(IntPtr h);public static long Ticks(int id){IntPtr h=OpenProcess(0x1000,false,id);if(h==IntPtr.Zero)return 0;try{long c,e,k,u;return GetProcessTimes(h,out c,out e,out k,out u)?DateTime.FromFileTimeUtc(c).Ticks:0;}finally{CloseHandle(h);}}}'
+    }
+    return [ItsStartZeit]::Ticks($Id)
+  } catch { return 0 }
+}
+# alte Instanz an Prozess-ID und Startzeit erkennen (eine wiederverwendete Prozess-ID gilt nicht als alte Instanz;
+# gehoert die ID inzwischen einem anderen Programm, gilt die alte Instanz als beendet)
 function Test-OldInstance {
+  if ($ProcessId -le 0) { return $false }
   $p = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
   if (-not $p) { return $false }
-  if ($ProcessStart -gt 0) { try { return ($p.StartTime.ToUniversalTime().Ticks -eq $ProcessStart) } catch { return $true } }
+  if ($Exe -and $p.ProcessName -and ($p.ProcessName -ne [System.IO.Path]::GetFileNameWithoutExtension($Exe))) { return $false }
+  if ($ProcessStart -gt 0) { $t = Get-PidStartTicks $ProcessId; if ($t -gt 0) { return ($t -eq $ProcessStart) } }
   return $true
 }
 $code = $null

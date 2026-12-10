@@ -1193,9 +1193,11 @@ namespace ITThemensammler
                 _accountRows.Add(leer);
                 _cardAccounts.Controls.Add(leer);
             }
-            foreach (var konto in konten)
+            for (int i = 0; i < konten.Count; i++)
             {
+                var konto = konten[i];
                 var name = konto.name;
+                bool ersteZeile = i == 0;
                 var row = new Panel { BackColor = Ui.Card };
                 var glyph = new PictureBox { Image = MenuHelper.Glyph(MenuHelper.Lock, Ui.Muted, S(16)), Size = new Size(S(16), S(16)), Location = new Point(S(8), S(14)), BackColor = Ui.Card };
                 var text = new Label { Text = name, AutoSize = true, Location = new Point(S(36), S(12)), Font = new Font("Segoe UI Semibold", 9.5f), ForeColor = Ui.Text, BackColor = Ui.Card, UseMnemonic = false };
@@ -1228,9 +1230,12 @@ namespace ITThemensammler
                     pw.Location = new Point(del.Left - S(8) - pw.Width, (row.Height - pw.Height) / 2);
                     info.Location = new Point(text.Right + S(12), text.Top + (text.Height - info.Height) / 2);
                 };
+                // Liste in der Karte: Zeilen 44, feine Trennlinie oben an jeder Zeile mit 12 Einzug,
+                // nicht über der ersten und nicht unter der letzten Zeile
                 row.Paint += (s, e) =>
                 {
-                    using (var p = new Pen(Ui.Border)) e.Graphics.DrawLine(p, S(8), 0, row.Width - S(8), 0);
+                    if (ersteZeile) return;
+                    using (var p = new Pen(Ui.Border)) e.Graphics.DrawLine(p, S(12), 0, row.Width - S(12), 0);
                 };
                 _accountRows.Add(row);
                 _cardAccounts.Controls.Add(row);

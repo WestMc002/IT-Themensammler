@@ -440,8 +440,11 @@ namespace ITThemensammler
         /// <summary>Abstand von der Symbolspalte (36 × Skalierung) bis zum Text in Einheiten (Windows: 14).</summary>
         public const int TextGap = 8;
 
-        /// <summary>Höhe der unsichtbaren Leerzeile unter dem letzten Eintrag (globale Vorgabe: 6 × Skalierung).</summary>
-        public const int BottomSpace = 6;
+        /// <summary>
+        /// Höhe der unsichtbaren Leerzeile unter dem letzten Eintrag: 4 × Skalierung bei Menüs ohne Kopf (globale Vorgabe
+        /// vom 10.12.2026; Tray-Menüs mit Kopf hätten 6, der IT-Themensammler hat keine).
+        /// </summary>
+        public const int BottomSpace = 4;
 
         /// <summary>Unten eine unsichtbare Leerzeile anhängen (Windows ignoriert Padding.Bottom bei Menüs).</summary>
         public static void AddBottomSpacer(ToolStrip strip, float scale)

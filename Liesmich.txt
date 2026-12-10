@@ -369,6 +369,9 @@ aktualisieren". Das ZIP enthält dafür im Ordner "Update-von-1.22" eine Kopie
 der EXE unter dem früheren Namen (nur für das Update älterer Versionen).
 
 Versionen
+1.49  Admin-Konten als Liste mit feinen Trennlinien; Auswahlmenüs unten mit
+      etwas weniger Luft. Update: Die alte Instanz wird über Prozess-ID und
+      Startzeit sicherer erkannt (auch bei Prozessen mit Administratorrechten)
 1.48  HTTPS für die Weboberfläche: eigenes Zertifikat (Export für die
       Gruppenrichtlinie) oder Zertifikat aus dem Computerspeicher, z. B. von
       der Zertifizierungsstelle der Domäne; eigener Port, der bisherige leitet
