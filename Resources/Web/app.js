@@ -2141,6 +2141,28 @@ $("reiter-themen").onclick = function () { reiter("themen"); };
 $("reiter-bericht").onclick = function () { reiter("bericht"); };
 $("reiter-verwaltung").onclick = function () { reiter("verwaltung"); };
 
+// Reiterleiste auf schmalen Bildschirmen: weich ausblendender Rand, wo es seitlich weitergeht
+function reiterRand() {
+  var r = document.querySelector(".reiter");
+  if (!r) return;
+  var rest = r.scrollWidth - r.clientWidth;
+  r.classList.toggle("mehr-links", rest > 1 && r.scrollLeft > 1);
+  r.classList.toggle("mehr-rechts", rest > 1 && r.scrollLeft < rest - 1);
+}
+(function () {
+  var r = document.querySelector(".reiter");
+  if (!r) return;
+  r.addEventListener("scroll", reiterRand, { passive: true });
+  window.addEventListener("resize", reiterRand);
+  // Texte und sichtbare Reiter ändern sich (Anmeldung, Sprache): jede Größenänderung neu prüfen
+  if (window.ResizeObserver) {
+    var ro = new ResizeObserver(reiterRand);
+    ro.observe(r);
+    Array.prototype.forEach.call(r.children, function (k) { ro.observe(k); });
+  }
+  reiterRand();
+})();
+
 /* ---------- Tagesbericht ---------- */
 
 // Was wurde am gewählten Tag erledigt, was ist noch offen (Grundlage für Anzeige, CSV und Text)

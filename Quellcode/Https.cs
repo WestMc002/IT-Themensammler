@@ -78,16 +78,45 @@ namespace ITThemensammler
         /// <summary>Name für die Anzeige: DNS-Name bzw. Inhaber.</summary>
         public static string Name(X509Certificate2 c)
         {
-            string n = c.GetNameInfo(X509NameType.DnsName, false);
-            if (string.IsNullOrEmpty(n)) n = c.GetNameInfo(X509NameType.SimpleName, false);
+            // zuerst der Inhaber (CN): GetNameInfo(DnsName) liefert bei mehreren alternativen Namen nicht unbedingt den
+            // ersten (beim eigenen Zertifikat erschien "localhost" statt des Rechnernamens)
+            string n = c.GetNameInfo(X509NameType.SimpleName, false);
+            if (string.IsNullOrEmpty(n)) n = c.GetNameInfo(X509NameType.DnsName, false);
             return string.IsNullOrEmpty(n) ? c.Thumbprint : n;
+        }
+
+        /// <summary>Alternative DNS-Namen (SAN) außer dem angezeigten Namen.</summary>
+        private static List<string> WeitereNamen(X509Certificate2 c, string name)
+        {
+            var liste = new List<string>();
+            try
+            {
+                foreach (X509Extension x in c.Extensions)
+                {
+                    if (x.Oid == null || x.Oid.Value != "2.5.29.17") continue;
+                    // Format: "DNS Name=a, DNS Name=b" bzw. "DNS-Name=a, …" (Bezeichnung je nach Windows-Sprache)
+                    foreach (string teil in x.Format(false).Split(new[] { ',', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        int gleich = teil.IndexOf('=');
+                        if (gleich < 0) continue;
+                        string wert = teil.Substring(gleich + 1).Trim();
+                        if (wert.Length > 0 && !string.Equals(wert, name, StringComparison.OrdinalIgnoreCase) &&
+                            !liste.Contains(wert, StringComparer.OrdinalIgnoreCase)) liste.Add(wert);
+                    }
+                }
+            }
+            catch { }
+            return liste;
         }
 
         /// <summary>Eine Zeile für das Verwaltungsfenster: Name, Aussteller, gültig bis.</summary>
         public static string Beschreibung(X509Certificate2 c)
         {
             string aussteller = c.Subject == c.Issuer ? Texte.Get(TextId.HttpsSelfSigned) : c.GetNameInfo(X509NameType.SimpleName, true);
-            return Texte.Get(TextId.HttpsCertInfo, Name(c), aussteller, c.NotAfter.ToShortDateString());
+            string name = Name(c);
+            var weitere = WeitereNamen(c, name);
+            if (weitere.Count > 0) name += " · " + Texte.Get(TextId.HttpsCertAlso, string.Join(", ", weitere.ToArray()));
+            return Texte.Get(TextId.HttpsCertInfo, name, aussteller, c.NotAfter.ToShortDateString());
         }
 
         /// <summary>Selbst erzeugtes Zertifikat (das am längsten gültige) oder null.</summary>

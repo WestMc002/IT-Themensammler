@@ -17,7 +17,7 @@
   --flaeche: #f7f7f8;
   --zeile: #fafafa;
   --zeile-hover: #f0f6ee;
-  --kopfzeile: #2b2b2b;
+  --kopfzeile: #f9f9f9; /* Spaltenkopf: Mitte zwischen Karte und Fenster (wie im Verwaltungsfenster) */
   --text: #1b1b1b;
   --text-2: #5f6168;
   --rand: #d1d1d1;
@@ -48,7 +48,7 @@
     --flaeche: #323232;
     --zeile: #2f2f2f;
     --zeile-hover: #2f3a2e;
-    --kopfzeile: #383838;
+    --kopfzeile: #262626;
     --text: #f2f2f2;
     --text-2: #b4b6bc;
     --rand: #4a4a4a;
@@ -152,17 +152,24 @@ textarea { resize: vertical; min-height: 64px; display: block; }
 .anzahl { margin-left: auto; background: var(--akzent-hell); color: var(--akzent); font-weight: 600; font-size: 13.5px;
   padding: 3px 13px; border-radius: 14px; white-space: nowrap; }
 
+/* Listen in Karten (wie im Verwaltungsfenster): Karte mit runden Ecken, grauer Spaltenkopf 34 px mit grauen Titeln
+   linksbündig über dem Inhalt, je 4 px Luft unter dem Kopf und unter der letzten Zeile, feine Trennlinie oben an jeder
+   Zeile mit 12 px Einzug, nicht unter dem Kopf und nicht unter der letzten Zeile */
 .tabelle { background: var(--karte); border: 1px solid var(--karte-rand); border-radius: var(--radius); overflow: hidden; box-shadow: var(--schatten); }
 table { width: 100%; border-collapse: collapse; }
-thead th { background: var(--kopfzeile); color: #fff; text-align: left; font-weight: 600; font-size: 13.5px; padding: 10px 14px; white-space: nowrap; }
-tbody td { padding: 11px 14px; border-top: 1px solid var(--karte-rand); vertical-align: top; }
-tbody tr:first-child td { border-top: 0; }
-tbody tr:nth-child(even) { background: var(--zeile); }
+thead th { background: var(--kopfzeile); color: var(--text-2); text-align: left; font-weight: 600; font-size: 13.5px;
+  height: 34px; padding: 0 14px; white-space: nowrap; vertical-align: middle; }
+tbody td { padding: 11px 14px; vertical-align: top;
+  background: linear-gradient(var(--karte-rand), var(--karte-rand)) 0 0 / 100% 1px no-repeat; }
+tbody td:first-child { background-position: 12px 0; background-size: calc(100% - 12px) 1px; }
+tbody td:last-child { background-size: calc(100% - 12px) 1px; }
+tbody td:only-child { background-size: calc(100% - 24px) 1px; }
+tbody tr:first-child td { background: none; padding-top: 15px; }
+tbody tr:last-child td { padding-bottom: 15px; }
 tbody tr:hover { background: var(--zeile-hover); }
 tbody tr.fertig td { color: var(--text-2); }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.haken { text-align: center; width: 90px; }
-thead th.haken { text-align: center; }
+.haken { text-align: left; width: 90px; }
 .datum { width: 110px; white-space: nowrap; }
 .mehr { width: 100px; text-align: right; }
 .mehr button { border: 0; background: none; color: var(--akzent); cursor: pointer; padding: 0; font-weight: 600; font-size: 13.5px; }
@@ -276,7 +283,16 @@ thead th.haken { text-align: center; }
 @media (max-width: 800px) {
   .kopf-innen { padding: 8px 14px 0; height: auto; gap: 4px 10px; flex-wrap: wrap; }
   .marke { flex: 1 1 auto; }
-  .reiter { flex: 1 0 100%; height: 42px; overflow-x: auto; }
+  /* seitlich wischbare Reiterleiste: ohne sichtbaren Scrollbalken (er stünde sonst unter den Reitern); geht es
+     seitlich weiter, blendet der Rand weich aus (Klassen mehr-links/mehr-rechts aus app.js, reiterRand) */
+  .reiter { flex: 1 0 100%; height: 42px; overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; }
+  .reiter::-webkit-scrollbar { display: none; }
+  .reiter.mehr-rechts { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+  .reiter.mehr-links { -webkit-mask-image: linear-gradient(to right, transparent, #000 32px);
+    mask-image: linear-gradient(to right, transparent, #000 32px); }
+  .reiter.mehr-links.mehr-rechts { -webkit-mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
   .marke-icon { display: none; }
   .marke-text { padding-left: 0; border-left: 0; }
   .marke-text span { font-size: 17px; }
@@ -292,7 +308,7 @@ thead th.haken { text-align: center; }
   thead { display: none; }
   table, tbody, tr, td { display: block; width: auto; }
   tbody tr, tbody tr:nth-child(even) { background: var(--karte); border: 1px solid var(--karte-rand); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 10px; position: relative; }
-  tbody td, tbody tr:first-child td { border: 0; padding: 2px 0; text-align: left; }
+  tbody td, tbody tr:first-child td, tbody tr:last-child td { border: 0; background: none; padding: 2px 0; text-align: left; }
   tbody td.haken { width: auto; }
   tbody td.mehr { position: absolute; right: 14px; top: 12px; width: auto; padding: 0; }
   tbody td.datum:empty { display: none; }
@@ -363,7 +379,8 @@ thead th.haken { text-align: center; }
 #ad-bereich .schalter { margin-top: 10px; }
 .ad-ous { margin: 10px 0; }
 .ad-liste { list-style: none; margin: 0 0 8px; padding: 0; }
-.ad-liste li { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--karte-rand); font-size: 13px; }
+.ad-liste li { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 4px 0; font-size: 13px; }
+.ad-liste li + li { border-top: 1px solid var(--karte-rand); }
 .ad-liste li button { border: 0; background: none; color: var(--text-2); cursor: pointer; }
 .ad-liste li button:hover { color: var(--fehler); }
 .ad-knoepfe { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 14px 0 8px; }

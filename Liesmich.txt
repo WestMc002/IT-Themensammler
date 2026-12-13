@@ -369,6 +369,11 @@ aktualisieren". Das ZIP enthält dafür im Ordner "Update-von-1.22" eine Kopie
 der EXE unter dem früheren Namen (nur für das Update älterer Versionen).
 
 Versionen
+1.50  Weboberfläche: Listen wie im Verwaltungsfenster (grauer Spaltenkopf,
+      feine Trennlinien statt abwechselnder Zeilenfarben, "Erledigt" bündig
+      über dem Haken; auf dem Handy Reiterleiste ohne Scrollbalken, mit
+      weich ausblendendem Rand). HTTPS: Beim eigenen Zertifikat steht jetzt der
+      Rechnername statt "localhost", dazu alle weiteren Namen des Zertifikats
 1.49  Admin-Konten als Liste mit feinen Trennlinien; Auswahlmenüs unten mit
       etwas weniger Luft. Update: Die alte Instanz wird über Prozess-ID und
       Startzeit sicherer erkannt (auch bei Prozessen mit Administratorrechten)

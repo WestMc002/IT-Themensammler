@@ -58,8 +58,9 @@ jobs:
         run: |
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
           $ver = '${{ steps.ver.outputs.ver }}'
-          # neuester Commit, dessen Titel genau diese Versionsnummer nennt (1.47 darf nicht auf 1.470 oder 1.47.2026.1206 passen)
-          $genau = '^[0-9a-f]+ IT-Themensammler ' + [regex]::Escape($ver) + '(?=[ :]|$)'
+          # gezielt der Commit mit genau dem Titel "IT-Themensammler <Version> – Änderungen" (Gedankenstrich und Ä als
+          # \u-Folgen, damit die Kodierung keine Rolle spielt); andere Commits mit der Versionsnummer zählen nicht
+          $genau = '^[0-9a-f]+ IT-Themensammler ' + [regex]::Escape($ver) + ' \u2013 \u00c4nderungen$'
           $sha = $null
           $treffer = git log --format='%H %s' | Where-Object { $_ -match $genau } | Select-Object -First 1
           if($treffer) { $sha = $treffer.Split(' ')[0] }
