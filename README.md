@@ -105,7 +105,7 @@ Die Version wird dabei automatisch hochgezählt (angezeigt Haupt.Neben, z. B. 1.
 
 | Pfad | Inhalt |
 |---|---|
-| `Quellcode` | C#-Quelldateien (WinForms, Windows-Dienst, Webserver, .NET Framework 4), Texte in Deutsch und Englisch (`Texte.cs`) und `app.manifest` |
+| `Quellcode` | C#-Quelldateien (WinForms, Windows-Dienst, Webserver, .NET Framework 4), Texte auf Deutsch im Code mit englischer Tabelle (`L.cs`, `L.en.cs`) und `app.manifest` |
 | `Resources` | Icon, GS-Logo, Beispieldaten `Demo.json` für die Screenshots und die Weboberfläche `Web`, in die EXE eingebettet |
 | `Screenshots` | Bilder für diese Seite (Beispieldaten) |
 | `Release` | signiertes Release-Paket: ZIP und Manifest mit der signierten SHA-256 |

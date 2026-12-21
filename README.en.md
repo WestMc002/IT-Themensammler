@@ -106,7 +106,7 @@ Details on domain sign-in, Active Directory, monitoring and updates are in `Read
 
 | Path | Content |
 |---|---|
-| `Quellcode` | C# source (WinForms, Windows service, web server, .NET Framework 4), texts in German and English (`Texte.cs`) and `app.manifest` |
+| `Quellcode` | C# source (WinForms, Windows service, web server, .NET Framework 4), texts in German in the code with an English table (`L.cs`, `L.en.cs`) and `app.manifest` |
 | `Resources` | icon, GS logo, sample data `Demo.json` for the screenshots and the web interface `Web`, embedded into the EXE |
 | `Screenshots` | images for this page (sample data) |
 | `Release` | signed release package: ZIP and manifest with the signed SHA-256 |

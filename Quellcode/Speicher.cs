@@ -38,7 +38,7 @@ namespace ITThemensammler
                 while ((n = fs.Read(puffer, 0, (int)Math.Min(puffer.Length, max + 1 - ms.Length))) > 0)
                 {
                     ms.Write(puffer, 0, n);
-                    if (ms.Length > max) throw new InvalidDataException(Texte.Get(TextId.FileTooLargeName, Path.GetFileName(pfad)));
+                    if (ms.Length > max) throw new InvalidDataException(L.F("Die Datei ist zu groß: {0}", Path.GetFileName(pfad)));
                 }
                 return ms.ToArray();
             }
@@ -78,13 +78,13 @@ namespace ITThemensammler
         public static string Replace(string text, string muster, string ersatz)
         {
             try { return System.Text.RegularExpressions.Regex.Replace(text ?? "", muster, ersatz, System.Text.RegularExpressions.RegexOptions.CultureInvariant, Limit); }
-            catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { throw new InvalidDataException(Texte.Get(TextId.RegexTimeout)); }
+            catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { throw new InvalidDataException(L.T("Nicht eindeutig prüfbar (Zeitlimit der Mustersuche).")); }
         }
 
         public static string[] Split(string text, string muster)
         {
             try { return System.Text.RegularExpressions.Regex.Split(text ?? "", muster, System.Text.RegularExpressions.RegexOptions.CultureInvariant, Limit); }
-            catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { throw new InvalidDataException(Texte.Get(TextId.RegexTimeout)); }
+            catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { throw new InvalidDataException(L.T("Nicht eindeutig prüfbar (Zeitlimit der Mustersuche).")); }
         }
     }
 
@@ -265,7 +265,7 @@ namespace ITThemensammler
         /// <summary>Neueste Version auf GitHub bei der letzten Prüfung und ihre Release-Seite.</summary>
         public string updateVersion { get; set; }
         public string updateSeite { get; set; }
-        /// <summary>Sprache von Verwaltungsfenster und Weboberfläche: "" (automatisch: Windows bzw. Browser), "de" oder "en".</summary>
+        /// <summary>Sprache von Verwaltungsfenster und Weboberfläche: "Auto" (Windows bzw. Browser) oder der Code ("de", "en"); bis 1.50 "" für automatisch.</summary>
         public string sprache { get; set; }
 
         public void Vervollstaendigen()
@@ -305,7 +305,7 @@ namespace ITThemensammler
             if (updateLetzte == null) updateLetzte = "";
             if (updateVersion == null) updateVersion = "";
             if (updateSeite == null) updateSeite = "";
-            if (sprache != "de" && sprache != "en") sprache = "";
+            sprache = L.ParseSetting(sprache);
         }
     }
 
@@ -352,7 +352,7 @@ namespace ITThemensammler
         public static string AnhangPfad(string id)
         {
             // nur echte Themen-IDs: sonst könnte eine übernommene Datei auf andere Pfade zeigen
-            if (!GueltigeId(id)) throw new InvalidDataException(Texte.Get(TextId.InvalidTopicId));
+            if (!GueltigeId(id)) throw new InvalidDataException(L.T("Ungültige Themen-ID."));
             return Path.Combine(AnhangOrdner, id + ".jpg");
         }
 
@@ -397,7 +397,7 @@ namespace ITThemensammler
             lock (Geprueft) if (Geprueft.Contains(ordner)) return;
             // Vorhandener Ordner (z. B. von einer älteren Version oder anders angelegt): nicht umgeleitet und ebenso geschützt
             if ((File.GetAttributes(ordner) & FileAttributes.ReparsePoint) != 0)
-                throw new IOException(Texte.Get(TextId.DataFolderRedirected, ordner));
+                throw new IOException(L.F("Der Datenordner ist umgeleitet (Verknüpfung): {0}", ordner));
             var ist = Directory.GetAccessControl(ordner);
             if (!ist.AreAccessRulesProtected || !NurAdminsUndSystem(ist))
             {
@@ -508,19 +508,19 @@ namespace ITThemensammler
             // Die Datei kann von außen kommen: erst vollständig lesen und prüfen, dann ersetzen
             string text;
             try { text = TextLesen(datei, MaxDaten); }
-            catch (InvalidDataException) { throw new InvalidDataException(Texte.Get(TextId.FileTooLarge64)); }
+            catch (InvalidDataException) { throw new InvalidDataException(L.T("Die Datei ist zu groß (höchstens 64 MB).")); }
             var neu = Json().Deserialize<DatenDatei>(text);
             if (neu == null || (neu.anfragen == null && neu.stammdaten == null))
-                throw new InvalidDataException(Texte.Get(TextId.FileEmptyData));
+                throw new InvalidDataException(L.T("Die Datei enthält keine Themen und keine Stammdaten."));
             neu.Vervollstaendigen();
-            if (neu.anfragen.Count > 100000) throw new InvalidDataException(Texte.Get(TextId.FileTooManyTopics));
+            if (neu.anfragen.Count > 100000) throw new InvalidDataException(L.T("Die Datei enthält zu viele Themen."));
             var ids = new HashSet<string>(StringComparer.Ordinal);
             foreach (var a in neu.anfragen)
             {
                 // IDs nur im erwarteten Format (sonst neue ID ohne Bild); doppelte IDs machen die Datei widersprüchlich:
                 // ablehnen, bevor irgendetwas übernommen wird. Bilder nur, wenn es die Datei hier gibt
                 if (!GueltigeId(a.id)) { a.id = Guid.NewGuid().ToString("N"); a.bild = ""; }
-                if (!ids.Add(a.id)) throw new InvalidDataException(Texte.Get(TextId.FileDuplicateIds));
+                if (!ids.Add(a.id)) throw new InvalidDataException(L.T("Die Datei enthält doppelte Themen-IDs und wird nicht übernommen."));
                 if (a.bild.Length > 0 && !File.Exists(AnhangPfad(a.id))) a.bild = "";
                 a.standort = Kuerzen(a.standort, 100);
                 a.benutzer = Kuerzen(a.benutzer, 100);
@@ -643,10 +643,10 @@ namespace ITThemensammler
         /// <summary>Prüfung für Name und Kennwort eines Kontos; null = in Ordnung.</summary>
         public static string KontoFehler(string name, string kennwort)
         {
-            if (string.IsNullOrEmpty(name)) return Texte.Get(TextId.EnterName);
-            if (name.Length > 50) return Texte.Get(TextId.NameTooLong);
-            if (kennwort == null || kennwort.Length < 8) return Texte.Get(TextId.PasswordTooShort);
-            if (kennwort.Length > 200) return Texte.Get(TextId.PasswordTooLong);
+            if (string.IsNullOrEmpty(name)) return L.T("Bitte einen Namen eingeben.");
+            if (name.Length > 50) return L.T("Der Name ist zu lang (höchstens 50 Zeichen).");
+            if (kennwort == null || kennwort.Length < 8) return L.T("Das Kennwort muss mindestens 8 Zeichen lang sein.");
+            if (kennwort.Length > 200) return L.T("Das Kennwort ist zu lang.");
             return null;
         }
 

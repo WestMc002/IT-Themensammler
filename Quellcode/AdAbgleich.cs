@@ -66,7 +66,7 @@ namespace ITThemensammler
         public static string Abgleichen(string anlass)
         {
             // während ein Update vorbereitet wird bzw. der Dienst beendet wird, keinen Abgleich mehr beginnen
-            if (!Hintergrund.Beginnen()) throw new InvalidOperationException(Texte.Get(TextId.AdBusyUpdate));
+            if (!Hintergrund.Beginnen()) throw new InvalidOperationException(L.T("Gerade wird ein Update installiert. Der Abgleich ist danach wieder möglich."));
             try
             {
                 return AbgleichenAngemeldet(anlass);
@@ -79,24 +79,24 @@ namespace ITThemensammler
 
         private static string AbgleichenAngemeldet(string anlass)
         {
-            if (Interlocked.Exchange(ref _laeuft, 1) == 1) throw new InvalidOperationException(Texte.Get(TextId.AdRunning));
+            if (Interlocked.Exchange(ref _laeuft, 1) == 1) throw new InvalidOperationException(L.T("Der Abgleich läuft gerade."));
             try
             {
                 var e = Speicher.EinstellungenLesen();
-                if (e.adOus.Count == 0) throw new InvalidOperationException(Texte.Get(TextId.AdSelectOu));
+                if (e.adOus.Count == 0) throw new InvalidOperationException(L.T("Bitte zuerst mindestens eine OU auswählen."));
                 List<string> namen;
                 try
                 {
                     namen = BenutzerLesen(e);
                     // Schutz: eine leere Antwort (OU umbenannt, AD nicht erreichbar …) leert die Liste nicht
-                    if (namen.Count == 0) throw new InvalidOperationException(Texte.Get(TextId.AdNoUsers));
+                    if (namen.Count == 0) throw new InvalidOperationException(L.T("In den gewählten OUs wurden keine aktiven Benutzer gefunden. Die Liste bleibt unverändert."));
                 }
                 catch (Exception ex)
                 {
                     string fehler = "Fehler: " + ex.Message;
                     Speicher.EinstellungenAendern(x => x.adErgebnis = fehler);
                     Speicher.Fehler("AD-Abgleich (" + anlass + ")", ex);
-                    Ereignis.Schreiben(Ereignis.AdFehler, EventLogEntryType.Warning, TextId.EvAdError, ex.Message);
+                    Ereignis.Schreiben(Ereignis.AdFehler, EventLogEntryType.Warning, "Der Abgleich der Benutzer mit dem Active Directory ist fehlgeschlagen: {0}", ex.Message);
                     throw;
                 }
 
@@ -181,7 +181,7 @@ namespace ITThemensammler
             string basis;
             using (var rootDse = new DirectoryEntry("LDAP://RootDSE"))
                 basis = Convert.ToString(rootDse.Properties["defaultNamingContext"].Value, CultureInfo.InvariantCulture);
-            if (string.IsNullOrEmpty(basis)) throw new InvalidOperationException(Texte.Get(TextId.AdNoDomain));
+            if (string.IsNullOrEmpty(basis)) throw new InvalidOperationException(L.T("Keine Domäne gefunden. Ist der Server Mitglied der Domäne?"));
 
             var dns = new List<string>();
             using (var wurzel = new DirectoryEntry("LDAP://" + basis))

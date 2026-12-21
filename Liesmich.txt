@@ -369,6 +369,22 @@ aktualisieren". Das ZIP enthält dafür im Ordner "Update-von-1.22" eine Kopie
 der EXE unter dem früheren Namen (nur für das Update älterer Versionen).
 
 Versionen
+1.51  Verwaltungsfenster: auch in der Breite veränderbar und maximierbar; ab
+      etwa 900 Pixel Inhaltsbreite stehen die Karten in zwei Spalten. Das
+      Fenster merkt sich Größe, "maximiert" und Bildschirm. Meldungen
+      erscheinen als Infozeile mit Symbol; Erfolgsmeldungen ("Gespeichert",
+      "Dienst gestartet" …) verschwinden nach 5 Sekunden, Warnungen und
+      Fehler bleiben. Ist eine Zeile zu lang, steht der ganze Text im
+      Tooltip. Admin-Konten: Bei wenig Platz zeigt "Kennwort ändern" nur das
+      Symbol. Weboberfläche: Erfolgsmeldungen verschwinden nach 5 Sekunden.
+      Texte intern auf die gemeinsame Technik umgestellt (L.cs, Englisch in
+      L.en.cs; weitere Sprachen können später beigesteuert werden).
+      Screenshots (Erstellen.bat): Der Arbeitsordner unter ProgramData
+      ("IT-Themensammler-Screenshots-…") blieb oft liegen, weil Hilfsprozesse
+      von Edge ihn noch offen hielten. Jetzt werden alle Browser-Prozesse
+      der Aufnahmen am Ende beendet und der Ordner gelöscht; Reste früherer
+      Läufe entfernt der nächste Lauf selbst. Erstellen.bat signiert mit
+      ..\Globale Signatur (Rückfall ..\Signatur)
 1.50  Weboberfläche: Listen wie im Verwaltungsfenster (grauer Spaltenkopf,
       feine Trennlinien statt abwechselnder Zeilenfarben, "Erledigt" bündig
       über dem Haken; auf dem Handy Reiterleiste ohne Scrollbalken, mit

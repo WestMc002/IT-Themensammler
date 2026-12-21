@@ -139,7 +139,7 @@ namespace ITThemensammler
                 try
                 {
                     if (einst.httpsPort == Port || einst.httpsPort == ProxyPort)
-                        throw new InvalidOperationException(Texte.Get(TextId.HttpsPortSame, einst.httpsPort));
+                        throw new InvalidOperationException(L.F("HTTPS braucht einen eigenen Port (nicht {0}).", einst.httpsPort));
                     _httpsZertifikat = Https.Einrichten(einst, einst.httpsPort).Thumbprint;
                     HttpsPort = einst.httpsPort;
                     l.Prefixes.Add("https://+:" + HttpsPort.ToString(CultureInfo.InvariantCulture) + "/");
@@ -148,7 +148,7 @@ namespace ITThemensammler
                 {
                     HttpsFehler = ex.Message.Split('\n')[0].Trim();
                     Speicher.Fehler("HTTPS einrichten", ex);
-                    Ereignis.Schreiben(Ereignis.HttpsFehler, System.Diagnostics.EventLogEntryType.Warning, TextId.EvHttpsError, HttpsFehler);
+                    Ereignis.Schreiben(Ereignis.HttpsFehler, System.Diagnostics.EventLogEntryType.Warning, "HTTPS konnte nicht eingerichtet werden, die Weboberfläche läuft nur über HTTP: {0}", HttpsFehler);
                 }
             }
             // Windows-Anmeldung nur für die Domänen-Anmeldung, sonst bliebe die Seite auf Rechnern ohne Domäne nicht frei erreichbar
@@ -164,16 +164,16 @@ namespace ITThemensammler
             catch (HttpListenerException ex)
             {
                 l.Close();
-                if (ex.ErrorCode == 5) throw new InvalidOperationException(Texte.Get(TextId.PortNoPermission, Port), ex);
+                if (ex.ErrorCode == 5) throw new InvalidOperationException(L.F("Keine Berechtigung für Port {0}. Bitte als Administrator bzw. als Dienst starten.", Port), ex);
                 if (ex.ErrorCode == 32 || ex.ErrorCode == 183)
                 {
                     var belegt = new List<string> { Port.ToString(CultureInfo.InvariantCulture) };
                     if (HttpsPort > 0) belegt.Add(HttpsPort.ToString(CultureInfo.InvariantCulture));
                     if (ProxyPort > 0) belegt.Add(ProxyPort.ToString(CultureInfo.InvariantCulture));
-                    string liste = belegt.Count == 1 ? belegt[0] : Texte.Get(TextId.PortOr, string.Join(", ", belegt.Take(belegt.Count - 1).ToArray()), belegt[belegt.Count - 1]);
-                    throw new InvalidOperationException(Texte.Get(TextId.PortAlreadyUsed, liste), ex);
+                    string liste = belegt.Count == 1 ? belegt[0] : L.F("{0} bzw. {1}", string.Join(", ", belegt.Take(belegt.Count - 1).ToArray()), belegt[belegt.Count - 1]);
+                    throw new InvalidOperationException(L.F("Port {0} ist schon belegt (anderes Programm oder der Dienst läuft bereits).", liste), ex);
                 }
-                throw new InvalidOperationException(Texte.Get(TextId.WebServerStartFailed, Port, ex.Message), ex);
+                throw new InvalidOperationException(L.F("Der Webserver konnte auf Port {0} nicht starten: {1}", Port, ex.Message), ex);
             }
             _listener = l;
             _laeuft = true;
@@ -221,7 +221,7 @@ namespace ITThemensammler
             catch (Exception ex)
             {
                 Speicher.Fehler("HTTPS-Zertifikat prüfen", ex);
-                Ereignis.Schreiben(Ereignis.HttpsFehler, System.Diagnostics.EventLogEntryType.Warning, TextId.EvHttpsError, ex.Message.Split('\n')[0].Trim());
+                Ereignis.Schreiben(Ereignis.HttpsFehler, System.Diagnostics.EventLogEntryType.Warning, "HTTPS konnte nicht eingerichtet werden, die Weboberfläche läuft nur über HTTP: {0}", ex.Message.Split('\n')[0].Trim());
             }
         }
 
@@ -266,26 +266,21 @@ namespace ITThemensammler
         /// Sprache der Antworten (Fehlermeldungen): Die Weboberfläche schickt die gewählte Sprache mit (X-Sprache, aus der
         /// Einstellung bzw. der Sprache des Browsers); sonst entscheidet die Sprache des Browsers (Accept-Language).
         /// </summary>
-        private static Sprache AnfrageSprache(HttpListenerContext ctx)
+        private static L.Language AnfrageSprache(HttpListenerContext ctx)
         {
-            string s = (ctx.Request.Headers["X-Sprache"] ?? "").Trim().ToLowerInvariant();
-            if (s == "de") return Sprache.DE;
-            if (s == "en") return Sprache.EN;
-            string[] langs = ctx.Request.UserLanguages;
-            string erste = langs != null && langs.Length > 0 ? (langs[0] ?? "") : "";
-            return erste.Trim().StartsWith("de", StringComparison.OrdinalIgnoreCase) ? Sprache.DE : Sprache.EN;
+            return L.RequestLanguage(ctx.Request.Headers["X-Sprache"], ctx.Request.Headers["Accept-Language"]);
         }
 
         private void Bearbeiten(HttpListenerContext ctx)
         {
-            Texte.FuerAnfrage(AnfrageSprache(ctx));
+            L.SetThreadLanguage(AnfrageSprache(ctx));
             try
             {
                 BearbeitenInSprache(ctx);
             }
             finally
             {
-                Texte.FuerAnfrage(null); // Thread des Pools: Sprache nicht an die nächste Anfrage weitergeben
+                L.SetThreadLanguage(null); // Thread des Pools: Sprache nicht an die nächste Anfrage weitergeben
             }
         }
 
@@ -305,7 +300,7 @@ namespace ITThemensammler
                 if (ViaProxy(ctx) && !VomConnector(ctx))
                 {
                     ProxyAbgewiesen(ctx);
-                    throw new WebFehler(403, Texte.Get(TextId.WebProxyPortOnly));
+                    throw new WebFehler(403, L.T("Dieser Port ist nur für den Anwendungsproxy."));
                 }
                 if (pfad.StartsWith("/api/", StringComparison.Ordinal))
                 {
@@ -326,8 +321,8 @@ namespace ITThemensammler
             {
                 Speicher.Fehler("Fehler bei " + ctx.Request.HttpMethod + " " + pfad, ex);
                 Ereignis.Schreiben(Ereignis.Anfragefehler, System.Diagnostics.EventLogEntryType.Warning,
-                    TextId.EvRequestError, ctx.Request.HttpMethod, pfad, ex.Message);
-                try { Antworten(ctx, 500, new { fehler = Texte.Get(TextId.WebInternalError) }); } catch { }
+                    "Fehler bei {0} {1}: {2} (Einzelheiten in Fehler.log)", ctx.Request.HttpMethod, pfad, ex.Message);
+                try { Antworten(ctx, 500, new { fehler = L.T("Interner Fehler im Server. Einzelheiten stehen in Fehler.log.") }); } catch { }
             }
         }
 
@@ -354,7 +349,7 @@ namespace ITThemensammler
         private void Datei(HttpListenerContext ctx, string pfad)
         {
             string m = ctx.Request.HttpMethod;
-            if (m != "GET" && m != "HEAD") throw new WebFehler(405, Texte.Get(TextId.WebNotAllowed));
+            if (m != "GET" && m != "HEAD") throw new WebFehler(405, L.T("Nicht erlaubt."));
             switch (pfad)
             {
                 case "/":
@@ -382,11 +377,11 @@ namespace ITThemensammler
                     bool dunkel = pfad.EndsWith("dunkel.png", StringComparison.Ordinal);
                     string datei = Speicher.LogoPfad(dunkel);
                     if (!File.Exists(datei)) datei = Speicher.LogoPfad(!dunkel); // nur ein Logo hochgeladen: für beide Modi
-                    if (!File.Exists(datei)) throw new WebFehler(404, Texte.Get(TextId.WebNoCustomerLogo));
+                    if (!File.Exists(datei)) throw new WebFehler(404, L.T("Kein Kundenlogo hinterlegt."));
                     Senden(ctx, 200, SafeIo.ReadBytes(datei, MaxBild), "image/png", true);
                     return;
             }
-            throw new WebFehler(404, Texte.Get(TextId.WebNotFound));
+            throw new WebFehler(404, L.T("Nicht gefunden."));
         }
 
         private static byte[] _programmBild;
@@ -414,7 +409,7 @@ namespace ITThemensammler
                 if (_dateien.TryGetValue(name, out b)) return b;
                 using (var rs = typeof(WebServer).Assembly.GetManifestResourceStream(name))
                 {
-                    if (rs == null) throw new WebFehler(404, Texte.Get(TextId.WebNotFound));
+                    if (rs == null) throw new WebFehler(404, L.T("Nicht gefunden."));
                     using (var ms = new MemoryStream())
                     {
                         rs.CopyTo(ms);
@@ -435,7 +430,7 @@ namespace ITThemensammler
         {
             string m = ctx.Request.HttpMethod;
             bool aendernd = m != "GET" && m != "HEAD";
-            if (aendernd && ctx.Request.Headers[SchutzHeader] != "1") throw new WebFehler(403, Texte.Get(TextId.WebRequestRejected));
+            if (aendernd && ctx.Request.Headers[SchutzHeader] != "1") throw new WebFehler(403, L.T("Anfrage abgelehnt."));
 
             if (pfad == "/api/daten" && !aendernd)
             {
@@ -473,7 +468,7 @@ namespace ITThemensammler
             {
                 var ma = Mitarbeiter(ctx);
                 if (ma == null && Speicher.EinstellungenLesen().mitarbeiterAnmeldung == "pflicht" && Angemeldet(ctx) == null)
-                    throw new WebFehler(403, Texte.Get(TextId.WebSignInWindows));
+                    throw new WebFehler(403, L.T("Bitte mit dem Windows-Konto anmelden."));
                 var b = Body(ctx);
                 var a = new Anfrage
                 {
@@ -491,7 +486,7 @@ namespace ITThemensammler
                     bild = "",
                     ersteller = ma == null ? "" : ma.Konto
                 };
-                if (a.wunschtermin == Ticket) throw new WebFehler(400, Texte.Get(TextId.WebUrgentByMail));
+                if (a.wunschtermin == Ticket) throw new WebFehler(400, L.T("Dringende Probleme bitte per E-Mail oder über die Hotline melden."));
                 // Besitzer-Schlüssel: nur der Browser des Erstellers erhält ihn, gespeichert wird nur die Prüfsumme
                 string schluessel = BitConverter.ToString(Speicher.Zufall(24)).Replace("-", "").ToLowerInvariant();
                 a.schluessel = Speicher.Pruefsumme(schluessel);
@@ -520,7 +515,7 @@ namespace ITThemensammler
             }
 
             // ---------- ab hier nur für angemeldete Admins ----------
-            if (admin == null) throw new WebFehler(401, Texte.Get(TextId.WebSignInAdmin));
+            if (admin == null) throw new WebFehler(401, L.T("Bitte als Admin anmelden."));
 
             if (treffer.Success)
             {
@@ -555,8 +550,8 @@ namespace ITThemensammler
                     string status = Text(b, "status", 12, false);
                     string hinweis = Text(b, "hinweis", 1000, false);
                     if (status == "offen") status = "";
-                    if (status != "" && status != "arbeit" && status != "rueckfrage" && status != "beantwortet") throw new WebFehler(400, Texte.Get(TextId.WebStatusInvalid));
-                    if (status == "rueckfrage" && hinweis.Length == 0 && b.ContainsKey("hinweis")) throw new WebFehler(400, Texte.Get(TextId.WebQueryAsNote));
+                    if (status != "" && status != "arbeit" && status != "rueckfrage" && status != "beantwortet") throw new WebFehler(400, L.T("Der Stand ist ungültig."));
+                    if (status == "rueckfrage" && hinweis.Length == 0 && b.ContainsKey("hinweis")) throw new WebFehler(400, L.T("Bitte die Rückfrage als Hinweis eintragen."));
                     Speicher.Aendern(d =>
                     {
                         var a = Finden(d, id);
@@ -595,7 +590,7 @@ namespace ITThemensammler
                 var benutzer = Liste(b, "benutzer", 100);
                 var termine = Liste(b, "termine", 10);
                 foreach (string t in termine)
-                    if (!IstDatum(t)) throw new WebFehler(400, Texte.Get(TextId.WebDateInvalidValue, t));
+                    if (!IstDatum(t)) throw new WebFehler(400, L.F("Termin ungültig: {0}", t));
                 termine.Sort(StringComparer.Ordinal);
                 var orte = Zuordnung(b, "orte", standorte);
                 var arten = Zuordnung(b, "arten", standorte);
@@ -641,7 +636,7 @@ namespace ITThemensammler
                 }
                 catch (Exception ex)
                 {
-                    throw new WebFehler(502, Texte.Get(TextId.WebAdUnreachable, ex.Message));
+                    throw new WebFehler(502, L.F("Das Active Directory ist nicht erreichbar: {0}", ex.Message));
                 }
                 Antworten(ctx, 200, new { ous = ous });
                 return;
@@ -651,12 +646,12 @@ namespace ITThemensammler
             {
                 var b = Body(ctx);
                 var ous = Liste(b, "ous", 500);
-                if (ous.Count > 30) throw new WebFehler(400, Texte.Get(TextId.WebMax30Ous));
+                if (ous.Count > 30) throw new WebFehler(400, L.T("Bitte höchstens 30 OUs auswählen."));
                 foreach (string dn in ous)
-                    if (!AdAbgleich.IstDn(dn)) throw new WebFehler(400, Texte.Get(TextId.WebInvalidOu, dn));
+                    if (!AdAbgleich.IstDn(dn)) throw new WebFehler(400, L.F("Ungültige OU: {0}", dn));
                 bool abgleich = b.ContainsKey("abgleich") && b["abgleich"] is bool && (bool)b["abgleich"];
                 var ausschluss = b.ContainsKey("ausschluss") ? Liste(b, "ausschluss", 50) : null;
-                if (ausschluss != null && ausschluss.Count > 50) throw new WebFehler(400, Texte.Get(TextId.WebMax50Exclusions));
+                if (ausschluss != null && ausschluss.Count > 50) throw new WebFehler(400, L.T("Bitte höchstens 50 Ausschlüsse eintragen."));
                 Speicher.EinstellungenAendern(e =>
                 {
                     e.adOus = ous;
@@ -695,10 +690,10 @@ namespace ITThemensammler
                 {
                     var sd = d.stammdaten;
                     int pos = sd.benutzer.FindIndex(x => x == alt);
-                    if (pos < 0) throw new WebFehler(404, Texte.Get(TextId.WebUserGone));
+                    if (pos < 0) throw new WebFehler(404, L.T("Diesen Benutzer gibt es nicht mehr. Bitte die Seite neu laden."));
                     int vorhanden = sd.benutzer.FindIndex(x => x != alt && string.Equals(x, neu, StringComparison.OrdinalIgnoreCase));
                     if (vorhanden >= 0 && !zusammen)
-                        throw new WebFehler(409, Texte.Get(TextId.WebUserExists, sd.benutzer[vorhanden]));
+                        throw new WebFehler(409, L.F("Den Benutzer „{0}“ gibt es schon. Nochmal speichern führt beide zusammen.", sd.benutzer[vorhanden]));
                     if (vorhanden >= 0)
                     {
                         neu = sd.benutzer[vorhanden]; // Schreibweise des vorhandenen Benutzers
@@ -730,11 +725,11 @@ namespace ITThemensammler
                 var b = Body(ctx);
                 string alt = Text(b, "alt", 10, true);
                 string neu = Text(b, "neu", 10, true);
-                if (!IstDatum(alt) || !IstDatum(neu)) throw new WebFehler(400, Texte.Get(TextId.WebDateInvalid));
+                if (!IstDatum(alt) || !IstDatum(neu)) throw new WebFehler(400, L.T("Das Datum ist ungültig."));
                 int themen = Speicher.Aendern(d =>
                 {
                     var t = d.stammdaten.termine;
-                    if (!t.Contains(alt)) throw new WebFehler(404, Texte.Get(TextId.WebDateGone));
+                    if (!t.Contains(alt)) throw new WebFehler(404, L.T("Diesen Termin gibt es nicht mehr. Bitte die Seite neu laden."));
                     t.Remove(alt);
                     if (!t.Contains(neu)) t.Add(neu); // gibt es den neuen Termin schon, werden beide zusammengelegt
                     t.Sort(StringComparer.Ordinal);
@@ -765,10 +760,10 @@ namespace ITThemensammler
                 {
                     var sd = d.stammdaten;
                     int pos = sd.standorte.FindIndex(x => x == alt);
-                    if (pos < 0) throw new WebFehler(404, Texte.Get(TextId.WebLocationGone));
+                    if (pos < 0) throw new WebFehler(404, L.T("Diesen Standort gibt es nicht mehr. Bitte die Seite neu laden."));
                     int vorhanden = sd.standorte.FindIndex(x => x != alt && string.Equals(x, neu, StringComparison.OrdinalIgnoreCase));
                     if (vorhanden >= 0 && !zusammen)
-                        throw new WebFehler(409, Texte.Get(TextId.WebLocationExists, sd.standorte[vorhanden]));
+                        throw new WebFehler(409, L.F("Den Standort „{0}“ gibt es schon. Nochmal speichern führt beide zusammen.", sd.standorte[vorhanden]));
                     if (vorhanden >= 0)
                     {
                         neu = sd.standorte[vorhanden]; // Schreibweise des vorhandenen Standorts
@@ -802,7 +797,7 @@ namespace ITThemensammler
                 var b = Body(ctx);
                 string gruppe = Text(b, "gruppe", 100, false);
                 if (gruppe.Length > 0 && AdAbgleich.GruppeSid(gruppe) == null)
-                    throw new WebFehler(400, Texte.Get(TextId.WebAdGroupNotFound, gruppe));
+                    throw new WebFehler(400, L.F("Die Gruppe „{0}“ wurde im Active Directory nicht gefunden.", gruppe));
                 Speicher.EinstellungenAendern(e => e.adAdminGruppe = gruppe);
                 Speicher.Protokoll(admin + ": Admins aus dem AD " + (gruppe.Length > 0 ? "über die Gruppe " + gruppe : "ausgeschaltet"));
                 Antworten(ctx, 200, Gesamtstand(ctx, admin));
@@ -819,14 +814,14 @@ namespace ITThemensammler
                 string hotline = Text(b, "hotline", 40, false);
                 string gruppierung = Text(b, "gruppierung", 10, false);
                 if (gruppierung.Length > 0 && gruppierung != "ort" && gruppierung != "art" && gruppierung != "keine")
-                    throw new WebFehler(400, Texte.Get(TextId.WebGroupingInvalid));
-                if (mail.Length > 0 && !Rx.IsMatch(mail, @"^[^@\s]+@[^@\s]+\.[^@\s]+$")) throw new WebFehler(400, Texte.Get(TextId.WebEmailInvalid));
+                    throw new WebFehler(400, L.T("Gruppierung ungültig."));
+                if (mail.Length > 0 && !Rx.IsMatch(mail, @"^[^@\s]+@[^@\s]+\.[^@\s]+$")) throw new WebFehler(400, L.T("Die E-Mail-Adresse ist ungültig."));
                 string anmeldung = Text(b, "mitarbeiterAnmeldung", 10, false);
                 int loeschMonate = -1;
                 if (b.ContainsKey("loeschMonate") && (!int.TryParse(Text(b, "loeschMonate", 4, false), NumberStyles.None, CultureInfo.InvariantCulture, out loeschMonate) || loeschMonate > 120))
-                    throw new WebFehler(400, Texte.Get(TextId.WebDeletionPeriodInvalid));
+                    throw new WebFehler(400, L.T("Die Löschfrist ist ungültig."));
                 string standortFeld = b.ContainsKey("adStandortFeld") ? Text(b, "adStandortFeld", 10, false) : null;
-                if (standortFeld != null && standortFeld != "" && standortFeld != "buero" && standortFeld != "abteilung") throw new WebFehler(400, Texte.Get(TextId.WebAdFieldInvalid));
+                if (standortFeld != null && standortFeld != "" && standortFeld != "buero" && standortFeld != "abteilung") throw new WebFehler(400, L.T("Das AD-Feld ist ungültig."));
                 Speicher.EinstellungenAendern(e =>
                 {
                     e.titel = titel;
@@ -859,11 +854,11 @@ namespace ITThemensammler
 
             if (pfad == "/api/kennwort" && m == "POST")
             {
-                if (AdAdmin(ctx)) throw new WebFehler(400, Texte.Get(TextId.WebAdPasswordInWindows));
+                if (AdAdmin(ctx)) throw new WebFehler(400, L.T("Angemeldet mit dem Windows-Konto – das Kennwort bitte in Windows ändern."));
                 var b = Body(ctx);
                 string alt = b.ContainsKey("alt") ? b["alt"] as string : null;
                 string neu = b.ContainsKey("neu") ? b["neu"] as string : null;
-                if (Speicher.Pruefen(admin, alt) == null) throw new WebFehler(400, Texte.Get(TextId.WebOldPasswordWrong));
+                if (Speicher.Pruefen(admin, alt) == null) throw new WebFehler(400, L.T("Das bisherige Kennwort stimmt nicht."));
                 string fehler = Speicher.KontoFehler(admin, neu);
                 if (fehler != null) throw new WebFehler(400, fehler);
                 Speicher.KennwortSetzen(admin, neu);
@@ -880,7 +875,7 @@ namespace ITThemensammler
                 return;
             }
 
-            throw new WebFehler(404, Texte.Get(TextId.WebNotFound));
+            throw new WebFehler(404, L.T("Nicht gefunden."));
         }
 
         /// <summary>Alles, was die Weboberfläche zum Anzeigen braucht.</summary>
@@ -939,7 +934,7 @@ namespace ITThemensammler
                     logoHell = File.Exists(Speicher.LogoPfad(false)),
                     logoDunkel = File.Exists(Speicher.LogoPfad(true)),
                     logoStand = e.logoStand,
-                    sprache = e.sprache // "" = nach dem Browser, sonst "de" bzw. "en"
+                    sprache = e.sprache // "Auto" = nach dem Browser, sonst der Code ("de", "en")
                 },
                 admin = admin,
                 adminAd = adAdmin,
@@ -979,7 +974,7 @@ namespace ITThemensammler
             {
                 fehler = "Daten nicht lesbar: " + ex.Message;
                 Speicher.Fehler("Status: Daten nicht lesbar", ex);
-                Ereignis.Schreiben(Ereignis.Datenfehler, System.Diagnostics.EventLogEntryType.Error, TextId.EvDataError, ex.Message);
+                Ereignis.Schreiben(Ereignis.Datenfehler, System.Diagnostics.EventLogEntryType.Error, "daten.json bzw. einstellungen.json ist nicht lesbar: {0}", ex.Message);
             }
             bool ok = fehler.Length == 0;
             Antworten(ctx, ok ? 200 : 503, new
@@ -1010,7 +1005,7 @@ namespace ITThemensammler
             string pruef = Rx.IsMatch(schluessel, "^[0-9a-f]{48}$") ? Speicher.Pruefsumme(schluessel) : "";
             var ma = Mitarbeiter(ctx);
             string ich = ma == null ? "" : ma.Konto;
-            if (pruef.Length == 0 && ich.Length == 0) throw new WebFehler(403, Texte.Get(TextId.WebTopicOnlyOwner));
+            if (pruef.Length == 0 && ich.Length == 0) throw new WebFehler(403, L.T("Dieses Thema kann nur der Ersteller oder ein Admin ändern."));
 
             string standort = "", benutzer = "", termin = "", problem = "";
             if (methode == "PUT")
@@ -1020,7 +1015,7 @@ namespace ITThemensammler
                 benutzer = Text(b, "benutzer", 100, true);
                 termin = Termin(Text(b, "wunschtermin", 10, true));
                 problem = Text(b, "problem", 4000, true);
-                if (termin == Ticket) throw new WebFehler(400, Texte.Get(TextId.WebUrgentByMail));
+                if (termin == Ticket) throw new WebFehler(400, L.T("Dringende Probleme bitte per E-Mail oder über die Hotline melden."));
             }
 
             string wer = Speicher.Aendern(d =>
@@ -1028,8 +1023,8 @@ namespace ITThemensammler
                 var a = Finden(d, id);
                 bool perKonto = ma != null && ma.Besitzt(a.ersteller);
                 bool perSchluessel = pruef.Length > 0 && a.schluessel == pruef;
-                if (!perKonto && !perSchluessel) throw new WebFehler(403, Texte.Get(TextId.WebTopicOnlyOwner));
-                if (a.erledigtAm.Length > 0) throw new WebFehler(403, Texte.Get(TextId.WebCompletedOnlyAdmin));
+                if (!perKonto && !perSchluessel) throw new WebFehler(403, L.T("Dieses Thema kann nur der Ersteller oder ein Admin ändern."));
+                if (a.erledigtAm.Length > 0) throw new WebFehler(403, L.T("Erledigte Themen kann nur ein Admin ändern."));
                 if (methode == "DELETE")
                 {
                     d.anfragen.RemoveAll(x => x.id == id);
@@ -1078,11 +1073,11 @@ namespace ITThemensammler
                     return a != null && a.bild.Length > 0 && !gesperrt && (alle || a.erledigtAm.Length == 0);
                 });
                 string datei = Speicher.AnhangPfad(id);
-                if (!sichtbar || !File.Exists(datei)) throw new WebFehler(404, Texte.Get(TextId.WebNoImageForTopic));
+                if (!sichtbar || !File.Exists(datei)) throw new WebFehler(404, L.T("Zu diesem Thema gibt es kein Bild."));
                 Senden(ctx, 200, SafeIo.ReadBytes(datei, MaxAnhang), "image/jpeg", true);
                 return;
             }
-            if (m != "PUT" && m != "DELETE") throw new WebFehler(405, Texte.Get(TextId.WebNotAllowed));
+            if (m != "PUT" && m != "DELETE") throw new WebFehler(405, L.T("Nicht erlaubt."));
 
             string schluessel = ctx.Request.Headers[SchluesselHeader] ?? "";
             string pruef = Rx.IsMatch(schluessel, "^[0-9a-f]{48}$") ? Speicher.Pruefsumme(schluessel) : "";
@@ -1091,7 +1086,7 @@ namespace ITThemensammler
             // erst die Berechtigung prüfen, dann das Bild annehmen
             Speicher.Lesen(d =>
             {
-                if (!darf(Finden(d, id))) throw new WebFehler(403, Texte.Get(TextId.WebImageOnlyOwner));
+                if (!darf(Finden(d, id))) throw new WebFehler(403, L.T("Das Bild kann nur der Ersteller (solange das Thema offen ist) oder ein Admin ändern."));
                 return 0;
             });
 
@@ -1102,7 +1097,7 @@ namespace ITThemensammler
                 Speicher.Aendern(d =>
                 {
                     var a = Finden(d, id);
-                    if (!darf(a)) throw new WebFehler(403, Texte.Get(TextId.WebImageOnlyOwner));
+                    if (!darf(a)) throw new WebFehler(403, L.T("Das Bild kann nur der Ersteller (solange das Thema offen ist) oder ein Admin ändern."));
                     a.bild = stempel;
                     return 0;
                 });
@@ -1128,11 +1123,11 @@ namespace ITThemensammler
 
         private static void BildSpeichernIntern(HttpListenerContext ctx, string id)
         {
-            byte[] daten = Lesen(ctx, MaxAnhang, Texte.Get(TextId.WebImageTooLarge10));
-            if (daten.Length == 0) throw new WebFehler(400, Texte.Get(TextId.WebNoImageReceived));
+            byte[] daten = Lesen(ctx, MaxAnhang, L.T("Das Bild ist zu groß (höchstens 10 MB)."));
+            if (daten.Length == 0) throw new WebFehler(400, L.T("Kein Bild empfangen."));
             using (Image bild = BildOeffnen(daten))
             {
-                if (bild.Width < 8 || bild.Height < 8) throw new WebFehler(400, Texte.Get(TextId.WebImageTooSmall));
+                if (bild.Width < 8 || bild.Height < 8) throw new WebFehler(400, L.T("Das Bild ist zu klein."));
                 try
                 {
                     // Handyfotos: Drehung aus den EXIF-Daten übernehmen
@@ -1175,7 +1170,7 @@ namespace ITThemensammler
         private static Anfrage Finden(DatenDatei d, string id)
         {
             var a = d.anfragen.FirstOrDefault(x => x.id == id);
-            if (a == null) throw new WebFehler(404, Texte.Get(TextId.WebTopicDeleted));
+            if (a == null) throw new WebFehler(404, L.T("Dieses Thema wurde inzwischen gelöscht."));
             return a;
         }
 
@@ -1193,10 +1188,10 @@ namespace ITThemensammler
                     _fehlversuche.Remove(alt);
                 if (!_fehlversuche.TryGetValue(ip, out sp)) _fehlversuche[ip] = sp = new Sperrzeit();
                 if (sp.Bis > jetzt)
-                    throw new WebFehler(429, Texte.Get(TextId.WebTooManyFailures, Math.Max(1, (int)Math.Ceiling((sp.Bis - jetzt).TotalMinutes))));
+                    throw new WebFehler(429, L.F("Zu viele Fehlversuche. Bitte in {0} Minuten erneut versuchen.", Math.Max(1, (int)Math.Ceiling((sp.Bis - jetzt).TotalMinutes))));
                 // Versuch vor der Kennwortprüfung reservieren: parallele Anfragen kommen nicht an der Sperre vorbei
                 if (sp.Anzahl + sp.Laufend >= MaxFehlversuche)
-                    throw new WebFehler(429, Texte.Get(TextId.WebTooManyLogins));
+                    throw new WebFehler(429, L.T("Zu viele Anmeldeversuche gleichzeitig. Bitte kurz warten."));
                 sp.Laufend++;
                 sp.Zuletzt = jetzt;
             }
@@ -1208,7 +1203,7 @@ namespace ITThemensammler
                 var b = Body(ctx);
                 name = b.ContainsKey("name") ? b["name"] as string : null;
                 string kennwort = b.ContainsKey("kennwort") ? b["kennwort"] as string : null;
-                if (!Pruefungen.Wait(10000)) throw new WebFehler(503, Texte.Get(TextId.WebServerBusy));
+                if (!Pruefungen.Wait(10000)) throw new WebFehler(503, L.T("Der Server ist gerade ausgelastet. Bitte gleich noch einmal versuchen."));
                 try { konto = Speicher.Pruefen(name, kennwort); }
                 finally { Pruefungen.Release(); }
                 ok = konto != null;
@@ -1234,7 +1229,7 @@ namespace ITThemensammler
             {
                 Speicher.Protokoll("Anmeldung fehlgeschlagen (" + (name ?? "") + "), " + IpAdresse(ctx));
                 Thread.Sleep(600); // bremst das Durchprobieren
-                throw new WebFehler(403, Texte.Get(TextId.WebWrongCredentials));
+                throw new WebFehler(403, L.T("Name oder Kennwort falsch."));
             }
 
             string token = BitConverter.ToString(Speicher.Zufall(32)).Replace("-", "").ToLowerInvariant();
@@ -1437,13 +1432,13 @@ namespace ITThemensammler
 
         private void DomaeneAnmelden(HttpListenerContext ctx)
         {
-            if (ViaProxy(ctx)) throw new WebFehler(404, Texte.Get(TextId.WebProxyM365));
+            if (ViaProxy(ctx)) throw new WebFehler(404, L.T("Über den Anwendungsproxy meldet Microsoft 365 an."));
             var einst = Speicher.EinstellungenLesen();
             bool mitarbeiterAn = einst.mitarbeiterAnmeldung != "aus";
-            if (!mitarbeiterAn && einst.adAdminGruppe.Length == 0) throw new WebFehler(404, Texte.Get(TextId.WebDomainSignInOff));
+            if (!mitarbeiterAn && einst.adAdminGruppe.Length == 0) throw new WebFehler(404, L.T("Die Anmeldung mit dem Domänenkonto ist ausgeschaltet."));
             var wi = ctx.User == null ? null : ctx.User.Identity as WindowsIdentity;
             if (wi == null || !wi.IsAuthenticated || wi.IsAnonymous || wi.IsGuest || string.IsNullOrEmpty(wi.Name))
-                throw new WebFehler(403, Texte.Get(TextId.WebWindowsSignInImpossible));
+                throw new WebFehler(403, L.T("Die Anmeldung mit dem Windows-Konto ist nicht möglich."));
 
             string name = AnzeigeName(wi.Name);
             string sicher = ctx.Request.IsSecureConnection ? "; Secure" : "";
@@ -1466,7 +1461,7 @@ namespace ITThemensammler
                 }
             }
             if (!mitarbeiterAn && !adAdmin && admin == null)
-                throw new WebFehler(403, Texte.Get(TextId.WebNotInAdminGroup, einst.adAdminGruppe));
+                throw new WebFehler(403, L.F("Ihr Windows-Konto gehört nicht zur Gruppe „{0}“.", einst.adAdminGruppe));
 
             // je Antwort nur ein Cookie (HttpListener fasst mehrere Set-Cookie-Kopfzeilen sonst zusammen):
             // Admins bekommen die Admin-Sitzung, alle anderen die Mitarbeiter-Sitzung
@@ -1585,7 +1580,7 @@ namespace ITThemensammler
 
         private static void Begrenzt(Action arbeit)
         {
-            if (!Dekodieren.Wait(15000)) throw new WebFehler(503, Texte.Get(TextId.WebServerBusy));
+            if (!Dekodieren.Wait(15000)) throw new WebFehler(503, L.T("Der Server ist gerade ausgelastet. Bitte gleich noch einmal versuchen."));
             try { arbeit(); }
             finally { Dekodieren.Release(); }
         }
@@ -1604,30 +1599,30 @@ namespace ITThemensammler
             }
             catch
             {
-                throw new WebFehler(400, Texte.Get(TextId.WebNotAnImage));
+                throw new WebFehler(400, L.T("Die Datei ist kein lesbares Bild. Bitte PNG oder JPG verwenden."));
             }
             Guid f = bild.RawFormat.Guid;
             bool format = f == ImageFormat.Jpeg.Guid || f == ImageFormat.Png.Guid || f == ImageFormat.Gif.Guid || f == ImageFormat.Bmp.Guid;
             if (!format)
             {
                 bild.Dispose();
-                throw new WebFehler(400, Texte.Get(TextId.WebImageFormatRejected));
+                throw new WebFehler(400, L.T("Dieses Bildformat wird nicht angenommen. Bitte PNG oder JPG verwenden."));
             }
             if (bild.Width > MaxKante || bild.Height > MaxKante || (long)bild.Width * bild.Height > MaxPixel)
             {
                 bild.Dispose();
-                throw new WebFehler(400, Texte.Get(TextId.WebImageTooManyPixels));
+                throw new WebFehler(400, L.T("Das Bild hat zu viele Pixel (höchstens 12.000 je Seite und 40 Megapixel)."));
             }
             return bild;
         }
 
         private static void LogoSpeichernIntern(HttpListenerContext ctx, bool dunkel)
         {
-            byte[] daten = Lesen(ctx, MaxBild, Texte.Get(TextId.WebImageTooLarge3));
-            if (daten.Length == 0) throw new WebFehler(400, Texte.Get(TextId.WebNoImageReceived));
+            byte[] daten = Lesen(ctx, MaxBild, L.T("Das Bild ist zu groß (höchstens 3 MB)."));
+            if (daten.Length == 0) throw new WebFehler(400, L.T("Kein Bild empfangen."));
             using (Image bild = BildOeffnen(daten))
             {
-                if (bild.Width < 8 || bild.Height < 8) throw new WebFehler(400, Texte.Get(TextId.WebImageTooSmall));
+                if (bild.Width < 8 || bild.Height < 8) throw new WebFehler(400, L.T("Das Bild ist zu klein."));
                 double f = Math.Min(1.0, Math.Min(800.0 / bild.Width, 300.0 / bild.Height));
                 int w = Math.Max(1, (int)Math.Round(bild.Width * f)), h = Math.Max(1, (int)Math.Round(bild.Height * f));
                 using (var neu = new Bitmap(w, h, PixelFormat.Format32bppArgb))
@@ -1655,8 +1650,8 @@ namespace ITThemensammler
         private static Dictionary<string, object> Body(HttpListenerContext ctx)
         {
             string typ = ctx.Request.ContentType ?? "";
-            if (!typ.StartsWith("application/json", StringComparison.OrdinalIgnoreCase)) throw new WebFehler(415, Texte.Get(TextId.WebInvalidRequest));
-            string text = Encoding.UTF8.GetString(Lesen(ctx, MaxJson, Texte.Get(TextId.WebInputTooLarge)));
+            if (!typ.StartsWith("application/json", StringComparison.OrdinalIgnoreCase)) throw new WebFehler(415, L.T("Ungültige Anfrage."));
+            string text = Encoding.UTF8.GetString(Lesen(ctx, MaxJson, L.T("Die Eingabe ist zu lang.")));
             Dictionary<string, object> d;
             try
             {
@@ -1666,7 +1661,7 @@ namespace ITThemensammler
             {
                 d = null;
             }
-            if (d == null) throw new WebFehler(400, Texte.Get(TextId.WebInvalidRequest));
+            if (d == null) throw new WebFehler(400, L.T("Ungültige Anfrage."));
             return d;
         }
 
@@ -1691,8 +1686,8 @@ namespace ITThemensammler
         {
             object o;
             string t = b.TryGetValue(feld, out o) && o != null ? Convert.ToString(o, CultureInfo.InvariantCulture).Trim() : "";
-            if (t.Length > max) throw new WebFehler(400, Texte.Get(TextId.WebInputTooLong, feld));
-            if (pflicht && t.Length == 0) throw new WebFehler(400, Texte.Get(TextId.WebFillRequired));
+            if (t.Length > max) throw new WebFehler(400, L.F("Eingabe zu lang ({0}).", feld));
+            if (pflicht && t.Length == 0) throw new WebFehler(400, L.T("Bitte alle Pflichtfelder ausfüllen."));
             return t;
         }
 
@@ -1702,15 +1697,15 @@ namespace ITThemensammler
             object o;
             if (!b.TryGetValue(feld, out o) || o == null) return liste;
             var werte = o as IEnumerable;
-            if (werte == null || o is string) throw new WebFehler(400, Texte.Get(TextId.WebInvalidList, feld));
+            if (werte == null || o is string) throw new WebFehler(400, L.F("Ungültige Liste ({0}).", feld));
             foreach (object w in werte)
             {
                 string t = w == null ? "" : Convert.ToString(w, CultureInfo.InvariantCulture).Trim();
                 if (t.Length == 0) continue;
-                if (t.Length > max) throw new WebFehler(400, Texte.Get(TextId.WebEntryTooLong, t));
+                if (t.Length > max) throw new WebFehler(400, L.F("Eintrag zu lang: {0}", t));
                 if (!liste.Contains(t)) liste.Add(t);
             }
-            if (liste.Count > 1000) throw new WebFehler(400, Texte.Get(TextId.WebListTooLong, feld));
+            if (liste.Count > 1000) throw new WebFehler(400, L.F("Liste zu lang ({0}).", feld));
             return liste;
         }
 
@@ -1723,13 +1718,13 @@ namespace ITThemensammler
             object o;
             if (!b.TryGetValue(feld, out o) || o == null) return null;
             var quelle = o as Dictionary<string, object>;
-            if (quelle == null) throw new WebFehler(400, Texte.Get(TextId.WebInvalidMapping, feld));
+            if (quelle == null) throw new WebFehler(400, L.F("Ungültige Zuordnung ({0}).", feld));
             var ziel = new Dictionary<string, string>();
             foreach (var p in quelle)
             {
                 string wert = p.Value == null ? "" : Convert.ToString(p.Value, CultureInfo.InvariantCulture).Trim();
                 if (wert.Length == 0 || !standorte.Contains(p.Key)) continue;
-                if (wert.Length > 50) throw new WebFehler(400, Texte.Get(TextId.WebEntryTooLong, wert));
+                if (wert.Length > 50) throw new WebFehler(400, L.F("Eintrag zu lang: {0}", wert));
                 ziel[p.Key] = wert;
             }
             return ziel;
@@ -1737,7 +1732,7 @@ namespace ITThemensammler
 
         private static string Termin(string t)
         {
-            if (t != Ticket && !IstDatum(t)) throw new WebFehler(400, Texte.Get(TextId.WebPreferredDateInvalid));
+            if (t != Ticket && !IstDatum(t)) throw new WebFehler(400, L.T("Der Wunschtermin ist ungültig."));
             return t;
         }
 

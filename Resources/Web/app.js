@@ -626,9 +626,18 @@ function pruefeEintrag(e) {
   if (!e.problem) throw new Error(tx("describeProblem"));
   return e;
 }
-function setzeMeldung(el, text, fehler) {
+// Erfolgsmeldungen verschwinden nach 5 Sekunden, Fehler und laufende Vorgänge („bleibt“) bleiben stehen
+// (Globale Richtlinien › Info- und Statuszeilen)
+function setzeMeldung(el, text, fehler, bleibt) {
+  if (el._ausblenden) { clearTimeout(el._ausblenden); el._ausblenden = null; }
   el.textContent = text;
   el.classList.toggle("fehler", !!fehler);
+  if (text && !fehler && !bleibt) {
+    el._ausblenden = setTimeout(function () {
+      el._ausblenden = null;
+      if (el.textContent === text && !el.classList.contains("fehler")) el.textContent = "";
+    }, 5000);
+  }
 }
 function daten() { return stand.daten; }
 
@@ -1787,7 +1796,7 @@ $("ad-jetzt").onclick = async function () {
   var b = this;
   if (!stand.ad.ous.length) { setzeMeldung($("ad-meldung"), tx("selectOuFirst"), true); return; }
   b.disabled = true;
-  setzeMeldung($("ad-meldung"), tx("syncRunning"), false);
+  setzeMeldung($("ad-meldung"), tx("syncRunning"), false, true);
   try {
     await senden("/api/ad/abgleichen", "POST");
     setzeMeldung($("ad-meldung"), tx("syncDone", adErgebnisText((stand.neu || {}).ad || "")), false);
@@ -2017,7 +2026,7 @@ $("b-bild").onchange = async function () {
   if (!datei) return;
   var f = bildFehler(datei);
   if (f) { setzeMeldung(m, f, true); return; }
-  setzeMeldung(m, tx("imageSaving"), false);
+  setzeMeldung(m, tx("imageSaving"), false, true);
   try {
     await bildSenden(aktuelleId, datei);
     var a = aktuellesThema();
@@ -2089,7 +2098,7 @@ $("neu-form").onsubmit = async function (ev) {
     setzeMeldung(m, tx("saved"), false);
     $("n-problem").focus();
     if (bild && neueId) {
-      setzeMeldung(m, tx("savedUploading"), false);
+      setzeMeldung(m, tx("savedUploading"), false, true);
       try {
         await bildSenden(neueId, bild);
         setzeMeldung(m, tx("savedWithImage"), false);

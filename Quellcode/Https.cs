@@ -112,11 +112,11 @@ namespace ITThemensammler
         /// <summary>Eine Zeile für das Verwaltungsfenster: Name, Aussteller, gültig bis.</summary>
         public static string Beschreibung(X509Certificate2 c)
         {
-            string aussteller = c.Subject == c.Issuer ? Texte.Get(TextId.HttpsSelfSigned) : c.GetNameInfo(X509NameType.SimpleName, true);
+            string aussteller = c.Subject == c.Issuer ? L.T("diesem Rechner (eigenes Zertifikat)") : c.GetNameInfo(X509NameType.SimpleName, true);
             string name = Name(c);
             var weitere = WeitereNamen(c, name);
-            if (weitere.Count > 0) name += " · " + Texte.Get(TextId.HttpsCertAlso, string.Join(", ", weitere.ToArray()));
-            return Texte.Get(TextId.HttpsCertInfo, name, aussteller, c.NotAfter.ToShortDateString());
+            if (weitere.Count > 0) name += " · " + L.F("auch {0}", string.Join(", ", weitere.ToArray()));
+            return L.F("{0} · ausgestellt von {1} · gültig bis {2}", name, aussteller, c.NotAfter.ToShortDateString());
         }
 
         /// <summary>Selbst erzeugtes Zertifikat (das am längsten gültige) oder null.</summary>
@@ -208,14 +208,14 @@ namespace ITThemensammler
                 File.WriteAllText(infPfad, inf.ToString(), Encoding.ASCII);
                 string aus;
                 if (DienstSteuerung.Ausfuehren(CertReq, "-new -q -machine \"" + infPfad + "\" \"" + reqPfad + "\"", true, out aus) != 0)
-                    throw new InvalidOperationException(Texte.Get(TextId.HttpsCreateFailed, Speicher.Einzeilig(aus ?? "").Trim()));
+                    throw new InvalidOperationException(L.F("Das Zertifikat konnte nicht erzeugt werden: {0}", Speicher.Einzeilig(aus ?? "").Trim()));
             }
             finally
             {
                 try { Directory.Delete(ordner, true); } catch { }
             }
             var c = Eigenes();
-            if (c == null) throw new InvalidOperationException(Texte.Get(TextId.HttpsCreateFailed, "certreq"));
+            if (c == null) throw new InvalidOperationException(L.F("Das Zertifikat konnte nicht erzeugt werden: {0}", "certreq"));
             Speicher.Protokoll("HTTPS: eigenes Zertifikat erzeugt (" + string.Join(", ", namen.ToArray()) + ", gültig bis " +
                 c.NotAfter.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ")");
             return c;
@@ -228,7 +228,7 @@ namespace ITThemensammler
         {
             var c = Ermitteln(e, true);
             if (c == null)
-                throw new InvalidOperationException(Texte.Get(e.httpsModus == ModusSpeicher ? TextId.HttpsCertMissing : TextId.HttpsNoCert));
+                throw new InvalidOperationException((e.httpsModus == ModusSpeicher ? L.T("Das gewählte Zertifikat ist nicht mehr im Computerspeicher oder nicht mehr gültig.") : L.T("Kein gültiges Zertifikat für HTTPS gefunden.")));
             Binden(port, c);
             // verlängertes Zertifikat der Zertifizierungsstelle: den Nachfolger merken (Anzeige im Verwaltungsfenster)
             if (e.httpsModus == ModusSpeicher && !string.Equals(c.Thumbprint, e.httpsZertifikat, StringComparison.OrdinalIgnoreCase))
@@ -261,7 +261,7 @@ namespace ITThemensammler
                 if (vorhanden && !eigene)
                 {
                     if (ipv6) continue;
-                    throw new InvalidOperationException(Texte.Get(TextId.HttpsPortForeign, port));
+                    throw new InvalidOperationException(L.F("Für Port {0} ist schon ein Zertifikat eines anderen Programms hinterlegt (z. B. IIS). Bitte einen anderen HTTPS-Port wählen.", port));
                 }
                 if (vorhanden && aus.IndexOf(c.Thumbprint, StringComparison.OrdinalIgnoreCase) >= 0) continue; // schon richtig
                 if (vorhanden) DienstSteuerung.Ausfuehren(DienstSteuerung.Netsh, "http delete sslcert ipport=" + ipport, true, out aus);

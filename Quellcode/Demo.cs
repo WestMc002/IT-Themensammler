@@ -12,6 +12,8 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -49,17 +51,69 @@ namespace ITThemensammler
 
         private const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
 
+        // Browser in einem Auftrag (Job Object): Edge startet Hilfsprozesse, die das Profil im Arbeitsordner noch offen
+        // halten, wenn der Startprozess schon beendet ist. Über den Auftrag werden am Ende alle beendet (ab 1.51).
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct STARTUPINFO
+        {
+            public int cb;
+            public string lpReserved, lpDesktop, lpTitle;
+            public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+            public short wShowWindow, cbReserved2;
+            public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct PROCESS_INFORMATION { public IntPtr hProcess, hThread; public int dwProcessId, dwThreadId; }
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool CreateProcess(string app, StringBuilder cmd, IntPtr procAttr, IntPtr threadAttr, bool inherit,
+            int flags, IntPtr env, string dir, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern IntPtr CreateJobObject(IntPtr attr, string name);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool TerminateJobObject(IntPtr job, uint exitCode);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool TerminateProcess(IntPtr process, uint exitCode);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint ResumeThread(IntPtr thread);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint WaitForSingleObject(IntPtr handle, uint ms);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr handle);
+
+        private const int CREATE_SUSPENDED = 0x4, CREATE_NO_WINDOW = 0x08000000;
+        private const uint WAIT_OBJECT_0 = 0;
+
+        /// <summary>Auftrag für alle Browser-Prozesse eines Laufs (IntPtr.Zero, wenn Windows keinen anlegen konnte).</summary>
+        private static IntPtr _browserJob;
+
+        /// <summary>Namensanfang der Arbeitsordner unter ProgramData.</summary>
+        private static string ArbeitsordnerPrefix { get { return AppInfo.Name + "-Screenshots-"; } }
+
         public static bool RunScreenshots(string outDir)
         {
             // eigener, neu angelegter Ordner unter ProgramData (nur SYSTEM und Administratoren): Die Aufnahmen laufen mit
             // Administratorrechten, im Temp-Ordner des Benutzers wird deshalb nichts angelegt oder gelöscht
-            string temp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-                AppInfo.Name + "-Screenshots-" + Guid.NewGuid().ToString("N"));
+            string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+            string temp = Path.Combine(programData, ArbeitsordnerPrefix + Guid.NewGuid().ToString("N"));
             WebServer server = null;
             string fehlerWeb = null;
             try
             {
                 Active = true;
+                // Reste früherer Läufe (bis 1.50 blieben die Arbeitsordner oft liegen)
+                AlteArbeitsordnerEntfernen(programData);
+                _browserJob = CreateJobObject(IntPtr.Zero, null);
                 Directory.CreateDirectory(outDir);
                 try { File.Delete(Path.Combine(outDir, "Fehler.txt")); } catch { }
                 Directory.CreateDirectory(temp, Speicher.Schutz());
@@ -132,8 +186,85 @@ namespace ITThemensammler
                 Active = false;
                 WebSchluessel = null;
                 Speicher.DemoOrdner = null;
-                try { Directory.Delete(temp, true); } catch { }
+                // alle noch laufenden Browser-Prozesse dieses Laufs beenden, dann den Arbeitsordner löschen
+                if (_browserJob != IntPtr.Zero)
+                {
+                    try { TerminateJobObject(_browserJob, 1); } catch { }
+                    CloseHandle(_browserJob);
+                    _browserJob = IntPtr.Zero;
+                }
+                OrdnerLoeschen(temp, 40);
             }
+        }
+
+        /// <summary>
+        /// Löscht einen Arbeitsordner; Dateien, die gerade noch offen sind, werden bis zu <paramref name="versuche"/> × 250 ms
+        /// erneut versucht. Verknüpfungen (Junctions) im Ordner werden nur entfernt, nicht durchlaufen.
+        /// </summary>
+        private static bool OrdnerLoeschen(string ordner, int versuche)
+        {
+            for (int i = 0; i < versuche; i++)
+            {
+                try
+                {
+                    if (!Directory.Exists(ordner)) return true;
+                    Directory.Delete(ordner, true);
+                    return true;
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { AttributeZuruecksetzen(ordner); }
+                Thread.Sleep(250);
+            }
+            return !Directory.Exists(ordner);
+        }
+
+        /// <summary>Schreibschutz und ähnliche Attribute entfernen (sonst scheitert Directory.Delete); Verknüpfungen nicht durchlaufen.</summary>
+        private static void AttributeZuruecksetzen(string ordner)
+        {
+            try
+            {
+                foreach (string datei in Directory.GetFiles(ordner))
+                    try { File.SetAttributes(datei, FileAttributes.Normal); } catch { }
+                foreach (string unter in Directory.GetDirectories(ordner))
+                {
+                    try
+                    {
+                        if ((File.GetAttributes(unter) & FileAttributes.ReparsePoint) != 0) continue;
+                        try { File.SetAttributes(unter, FileAttributes.Normal); } catch { }
+                        AttributeZuruecksetzen(unter);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// Entfernt liegen gebliebene Arbeitsordner früherer Läufe: nur direkt unter ProgramData, Name genau
+        /// "IT-Themensammler-Screenshots-" + 32 Hexziffern, keine Verknüpfung, Besitzer Administratoren oder SYSTEM.
+        /// Ordner mit noch offenen Dateien bleiben stehen und kommen beim nächsten Lauf wieder dran.
+        /// </summary>
+        private static void AlteArbeitsordnerEntfernen(string programData)
+        {
+            try
+            {
+                var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+                var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+                var muster = new Regex("^" + Regex.Escape(ArbeitsordnerPrefix) + "[0-9a-f]{32}$", RegexOptions.IgnoreCase);
+                foreach (string ordner in Directory.GetDirectories(programData, ArbeitsordnerPrefix + "*"))
+                {
+                    try
+                    {
+                        if (!muster.IsMatch(Path.GetFileName(ordner))) continue;
+                        if ((File.GetAttributes(ordner) & FileAttributes.ReparsePoint) != 0) continue;
+                        var besitzer = Directory.GetAccessControl(ordner, AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier));
+                        if (besitzer == null || !(besitzer.Equals(admins) || besitzer.Equals(system))) continue;
+                        OrdnerLoeschen(ordner, 1);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
         }
 
         /// <summary>
@@ -263,14 +394,28 @@ namespace ITThemensammler
                 "\"--screenshot=" + datei + "\"",
                 "\"" + url + "\""
             });
-            var psi = new ProcessStartInfo(browser, args) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden };
-            using (var p = Process.Start(psi))
+            // angehalten starten, in den Auftrag aufnehmen, dann fortsetzen: so landen auch alle Hilfsprozesse im Auftrag
+            var si = new STARTUPINFO();
+            si.cb = Marshal.SizeOf(typeof(STARTUPINFO));
+            PROCESS_INFORMATION pi;
+            var cmd = new StringBuilder("\"" + browser + "\" " + args);
+            if (!CreateProcess(browser, cmd, IntPtr.Zero, IntPtr.Zero, false, CREATE_SUSPENDED | CREATE_NO_WINDOW,
+                IntPtr.Zero, null, ref si, out pi))
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Der Browser ließ sich nicht starten.");
+            try
             {
-                if (!p.WaitForExit(90000))
+                if (_browserJob != IntPtr.Zero) AssignProcessToJobObject(_browserJob, pi.hProcess);
+                ResumeThread(pi.hThread);
+                if (WaitForSingleObject(pi.hProcess, 90000) != WAIT_OBJECT_0)
                 {
-                    try { p.Kill(); } catch { }
+                    TerminateProcess(pi.hProcess, 1);
                     throw new TimeoutException("Der Browser hat nicht rechtzeitig geantwortet (" + Path.GetFileName(datei) + ").");
                 }
+            }
+            finally
+            {
+                CloseHandle(pi.hThread);
+                CloseHandle(pi.hProcess);
             }
             // Edge schreibt das Bild teils erst kurz nach dem Ende des Startprozesses
             for (int i = 0; i < 60 && !FertigGeschrieben(datei); i++) Thread.Sleep(250);

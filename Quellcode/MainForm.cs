@@ -21,13 +21,12 @@ namespace ITThemensammler
     /// </summary>
     internal sealed class MainForm : Form
     {
-        private const int WM_NCHITTEST = 0x0084, HTCLIENT = 1, HTLEFT = 10, HTRIGHT = 11, HTTOP = 12, HTTOPLEFT = 13, HTTOPRIGHT = 14,
-            HTBOTTOM = 15, HTBOTTOMLEFT = 16, HTBOTTOMRIGHT = 17;
 
         private readonly float k;
         private readonly ToolTip _tip = new ModernToolTip();
         private readonly Panel _body;
-        private readonly Label _message;
+        private readonly Panel _messageHost;
+        private readonly InfoBar _message;
         private readonly Timer _timer = new Timer { Interval = 2000 };
 
         // Dienst
@@ -51,7 +50,7 @@ namespace ITThemensammler
         private int _fwPort = -1;
         // Sprache des Fensters und der Weboberfläche (Automatisch / Deutsch / English), ebenfalls erst mit "Speichern"
         private readonly ModernButton _spracheKnopf;
-        private Sprache _sprache = Sprache.Auto;
+        private string _sprache = L.AutoSetting; // Code der Sprache oder "Auto"
         /// <summary>Sprache gespeichert: Fenster schließen und in der neuen Sprache wieder öffnen (Program.Main).</summary>
         public static bool Neuaufbau;
         private readonly ModernTextBox _port;
@@ -67,7 +66,7 @@ namespace ITThemensammler
         private readonly Label[] _proxyLabels;
         private readonly Label _proxyHint;
         private readonly ModernButton _save, _cancel;
-        private readonly Label _error;
+        private readonly InfoBar _error;
 
         // Admin-Konten
         private readonly CardPanel _cardAccounts;
@@ -97,6 +96,7 @@ namespace ITThemensammler
         private readonly Timer _sizeTimer = new Timer { Interval = 1000 };
         private bool _sizeReady;
         private int _barGrow;   // um so viel ist das Fenster für die Hinweisleiste gewachsen
+        private int _standardBreite; // Fensterbreite beim ersten Start (Mindestbreite, „Standardgröße“)
         private int _rahmen;    // Höhe von Titelleiste und Rand (Fensterhöhe minus Innenhöhe)
 
         // Update-Prüfung (globale Vorgabe "Updates", Vorlage: Wake on LAN)
@@ -122,100 +122,102 @@ namespace ITThemensammler
             Font = new Font("Segoe UI", 9.5f);
             KeyPreview = true;
             FormBorderStyle = FormBorderStyle.Sizable;
-            MaximizeBox = false;
+            // „Veränderbare Fenster“: Breite und Höhe ziehbar, Maximieren erlaubt; die Karten wachsen mit (ab ca. 900
+            // Inhaltsbreite zwei Spalten)
+            MaximizeBox = true;
             StartPosition = FormStartPosition.Manual;
             using (var g = CreateGraphics()) k = g.DpiX / 96f;
 
-            var header = new HeaderPanel(Ui.AppName, Texte.Get(TextId.AppDescription), k);
+            var header = new HeaderPanel(Ui.AppName, L.T("Themen der Mitarbeiter für den nächsten Vor-Ort-Termin sammeln"), k);
             var footer = new SignatureFooter(k);
 
-            // Meldungszeile über dem Footer: nur sichtbar, wenn sie etwas meldet (sonst ist der Abstand Karte → Fußzeile zu groß)
-            _message = new Label
+            // Statuszeile über dem Footer (Dienst, Test, Zertifikat, Import, Update; „Info- und Statuszeilen“): über die
+            // Inhaltsbreite, nur sichtbar, wenn sie etwas meldet (sonst ist der Abstand Karte → Fußzeile zu groß)
+            _messageHost = new Panel
             {
                 Visible = false,
                 Dock = DockStyle.Bottom,
-                Height = S(28),
-                AutoEllipsis = true,
-                TextAlign = ContentAlignment.MiddleLeft,
-                ForeColor = Ui.Muted,
+                Height = S(44),
                 BackColor = Ui.Back,
-                Padding = new Padding(S(28), 0, S(28), 0),
-                UseMnemonic = false
+                Padding = new Padding(S(28), S(6), S(28) + SystemInformation.VerticalScrollBarWidth, S(4))
             };
+            _message = new InfoBar(k) { Dock = DockStyle.Fill };
+            _message.HideWhenEmpty = _messageHost;
+            _messageHost.Controls.Add(_message);
 
             _body = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Back, AutoScroll = true };
 
             // ---------- Karte Dienst ----------
-            _cardService = new CardPanel(k) { Title = Texte.Get(TextId.CardService) };
+            _cardService = new CardPanel(k) { Title = L.T("Dienst") };
             _serviceGlyph = new PictureBox { Size = new Size(S(20), S(20)), Location = new Point(S(20), S(50)), BackColor = Ui.Card };
             _serviceState = new Label { AutoSize = true, Location = new Point(S(48), S(50)), Font = new Font("Segoe UI Semibold", 10f), ForeColor = Ui.Text, BackColor = Ui.Card, UseMnemonic = false };
             _serviceLink = new LinkLabel { AutoSize = true, BackColor = Ui.Card, LinkColor = Ui.AccentText, ActiveLinkColor = Ui.AccentText, VisitedLinkColor = Ui.AccentText, LinkBehavior = LinkBehavior.HoverUnderline, Font = new Font("Segoe UI", 10f) };
             _serviceLink.LinkClicked += (s, e) => Ui.Open(_serviceLink.Text);
             _serviceDetail = new Label { Location = new Point(S(48), S(76)), ForeColor = Ui.Muted, BackColor = Ui.Card, AutoEllipsis = true, UseMnemonic = false };
-            _btnInstall = new ModernButton(Texte.Get(TextId.InstallService), MenuHelper.Download, true, k);
-            _btnStart = new ModernButton(Texte.Get(TextId.Start), MenuHelper.Power, true, k);
-            _btnStop = new ModernButton(Texte.Get(TextId.Stop), MenuHelper.Power, false, k);
-            _btnUpdate = new ModernButton(Texte.Get(TextId.UpdateService), MenuHelper.Sync, true, k);
-            _btnRemove = new ModernButton(Texte.Get(TextId.Remove), MenuHelper.Delete, false, k);
-            _btnTest = new ModernButton(Texte.Get(TextId.TestStart), MenuHelper.Power, false, k);
-            _btnBrowser = new ModernButton(Texte.Get(TextId.OpenInBrowser), MenuHelper.Link, false, k);
-            _btnInstall.Click += (s, e) => Ausfuehren(Texte.Get(TextId.ServiceInstalling), () =>
+            _btnInstall = new ModernButton(L.T("Dienst einrichten"), MenuHelper.Download, true, k);
+            _btnStart = new ModernButton(L.T("Starten"), MenuHelper.Power, true, k);
+            _btnStop = new ModernButton(L.T("Beenden"), MenuHelper.Power, false, k);
+            _btnUpdate = new ModernButton(L.T("Dienst aktualisieren"), MenuHelper.Sync, true, k);
+            _btnRemove = new ModernButton(L.T("Entfernen"), MenuHelper.Delete, false, k);
+            _btnTest = new ModernButton(L.T("Testweise starten"), MenuHelper.Power, false, k);
+            _btnBrowser = new ModernButton(L.T("Im Browser öffnen"), MenuHelper.Link, false, k);
+            _btnInstall.Click += (s, e) => Ausfuehren(L.T("Dienst wird eingerichtet …"), () =>
             {
                 TestBeenden();
                 DienstSteuerung.Einrichten(Speicher.EinstellungenLesen().port);
-            }, Texte.Get(TextId.ServiceInstalled));
-            _btnStart.Click += (s, e) => Ausfuehren(Texte.Get(TextId.ServiceStarting), DienstSteuerung.Starten, Texte.Get(TextId.ServiceStarted));
-            _btnStop.Click += (s, e) => Ausfuehren(Texte.Get(TextId.ServiceStopping), DienstSteuerung.Beenden, Texte.Get(TextId.ServiceStopped));
-            _btnUpdate.Click += (s, e) => Ausfuehren(Texte.Get(TextId.ServiceUpdating), DienstSteuerung.Aktualisieren, Texte.Get(TextId.ServiceUpdated, Ui.DisplayVersion));
+            }, L.T("Dienst eingerichtet und gestartet."));
+            _btnStart.Click += (s, e) => Ausfuehren(L.T("Dienst wird gestartet …"), DienstSteuerung.Starten, L.T("Dienst gestartet."));
+            _btnStop.Click += (s, e) => Ausfuehren(L.T("Dienst wird beendet …"), DienstSteuerung.Beenden, L.T("Dienst beendet."));
+            _btnUpdate.Click += (s, e) => Ausfuehren(L.T("Dienst wird aktualisiert …"), DienstSteuerung.Aktualisieren, L.F("Dienst auf Version {0} aktualisiert.", Ui.DisplayVersion));
             _btnRemove.Click += (s, e) =>
             {
-                if (MessageBox.Show(this, Texte.Get(TextId.ConfirmRemoveService),
+                if (MessageBox.Show(this, L.T("Der Dienst und die Firewall-Regel werden entfernt. Die Themen, Einstellungen und Admin-Konten im Datenordner bleiben erhalten.\r\n\r\nDienst entfernen?"),
                     Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-                Ausfuehren(Texte.Get(TextId.ServiceRemoving), DienstSteuerung.Entfernen, Texte.Get(TextId.ServiceRemoved));
+                Ausfuehren(L.T("Dienst wird entfernt …"), DienstSteuerung.Entfernen, L.T("Dienst entfernt. Die Daten bleiben erhalten."));
             };
             _btnTest.Click += (s, e) => TestUmschalten();
             _btnBrowser.Click += (s, e) => Ui.Open(Adresse());
-            _tip.SetToolTip(_btnTest, Texte.Get(TextId.TestTip));
-            _tip.SetToolTip(_btnUpdate, Texte.Get(TextId.UpdateServiceTip));
+            _tip.SetToolTip(_btnTest, L.T("Webserver nur solange dieses Fenster offen ist (ohne Dienst), z. B. zum Ausprobieren"));
+            _tip.SetToolTip(_btnUpdate, L.T("Diese Programmversion als Dienst übernehmen"));
             foreach (Control c in new Control[] { _serviceGlyph, _serviceState, _serviceLink, _serviceDetail, _btnInstall, _btnStart, _btnStop, _btnUpdate, _btnRemove, _btnTest, _btnBrowser })
                 _cardService.Controls.Add(c);
 
             // ---------- Karte Webserver ----------
-            _cardServer = new CardPanel(k) { Title = Texte.Get(TextId.CardWebServer) };
+            _cardServer = new CardPanel(k) { Title = L.T("Webserver") };
             _port = new ModernTextBox(k) { Width = S(110) };
             _port.Box.MaxLength = 5;
-            _port.Box.TextChanged += (s, e) => { _error.Text = ""; GeaendertAnzeigen(); };
-            AddRow(_cardServer, Texte.Get(TextId.PortTitle), Texte.Get(TextId.PortHint), _port);
+            _port.Box.TextChanged += (s, e) => { _error.Clear(); GeaendertAnzeigen(); };
+            AddRow(_cardServer, L.T("Port der Weboberfläche"), L.T("Unter dieser Adresse erreichen die Mitarbeiter die Weboberfläche; mit HTTPS leitet dieser Port auf HTTPS um. Die Firewall-Regel für Domäne und privates Netz wird beim Speichern angepasst."), _port);
             _httpsKnopf = new ModernButton(HttpsModusText(""), '\0', false, k) { DropDown = true, FixedWidth = S(260) };
             _httpsKnopf.UpdateSize();
             _httpsKnopf.Click += (s, e) => HttpsMenue();
-            AddRow(_cardServer, Texte.Get(TextId.HttpsTitle), Texte.Get(TextId.HttpsHint), _httpsKnopf);
+            AddRow(_cardServer, L.T("HTTPS"), L.T("Verschlüsselte Verbindung zur Weboberfläche. Ein eigenes Zertifikat erzeugt der Themensammler selbst (per Gruppenrichtlinie als vertrauenswürdig verteilen); alternativ ein Zertifikat aus dem Computerspeicher, z. B. von der Zertifizierungsstelle der Domäne."), _httpsKnopf);
             _httpsPort = new ModernTextBox(k) { Width = S(110) };
             _httpsPort.Box.MaxLength = 5;
-            _httpsPort.Box.TextChanged += (s, e) => { _error.Text = ""; GeaendertAnzeigen(); };
-            AddRow(_cardServer, Texte.Get(TextId.HttpsPortTitle), Texte.Get(TextId.HttpsPortHint), _httpsPort);
-            _zertKnopf = new ModernButton(Texte.Get(TextId.HttpsCertChoose), '\0', false, k) { DropDown = true, FixedWidth = S(260) };
+            _httpsPort.Box.TextChanged += (s, e) => { _error.Clear(); GeaendertAnzeigen(); };
+            AddRow(_cardServer, L.T("HTTPS-Port"), L.T("Standard 8443. Die Firewall-Regel gibt beide Ports frei."), _httpsPort);
+            _zertKnopf = new ModernButton(L.T("Zertifikat wählen"), '\0', false, k) { DropDown = true, FixedWidth = S(260) };
             _zertKnopf.UpdateSize();
             _zertKnopf.Click += (s, e) => ZertifikatMenue();
-            _zertZeile = AddRow(_cardServer, Texte.Get(TextId.HttpsCertTitle), Texte.Get(TextId.HttpsCertOffHint), _zertKnopf);
-            _zertExport = new ModernButton(Texte.Get(TextId.HttpsExportButton), MenuHelper.Save, false, k);
+            _zertZeile = AddRow(_cardServer, L.T("Zertifikat"), L.T("Nur mit HTTPS."), _zertKnopf);
+            _zertExport = new ModernButton(L.T("Exportieren"), MenuHelper.Save, false, k);
             _zertExport.Click += (s, e) => ZertifikatExportieren();
-            AddRow(_cardServer, Texte.Get(TextId.HttpsExportTitle), Texte.Get(TextId.HttpsExportHint), _zertExport);
+            AddRow(_cardServer, L.T("Zertifikat exportieren"), L.T("Als .cer-Datei ohne privaten Schlüssel, z. B. für die Gruppenrichtlinie „Vertrauenswürdige Stammzertifizierungsstellen“."), _zertExport);
             // Hinweis zur Firewall (Netz „Öffentlich“, weitere Firewall), nur wenn es einen gibt
             _fwHint = new Label { ForeColor = Ui.Yellow, BackColor = Ui.Card, UseMnemonic = false, Visible = false };
             _cardServer.Controls.Add(_fwHint);
 
             // ---------- Karte Allgemein (Sprache) ----------
-            _cardGeneral = new CardPanel(k) { Title = Texte.Get(TextId.CardGeneral) };
-            _spracheKnopf = new ModernButton(SpracheText(Sprache.Auto), '\0', false, k) { DropDown = true, FixedWidth = S(260) };
+            _cardGeneral = new CardPanel(k) { Title = L.T("Allgemein") };
+            _spracheKnopf = new ModernButton(SpracheText(L.AutoSetting), '\0', false, k) { DropDown = true, FixedWidth = S(260) };
             _spracheKnopf.UpdateSize();
             _spracheKnopf.Click += (s, e) => SpracheMenue();
-            AddRow(_cardGeneral, Texte.Get(TextId.Language), Texte.Get(TextId.LanguageHint), _spracheKnopf);
+            AddRow(_cardGeneral, L.T("Sprache"), L.T("Gilt für dieses Fenster und die Weboberfläche. „Automatisch“ folgt im Fenster der Windows-Anzeigesprache und in der Weboberfläche der Sprache des Browsers."), _spracheKnopf);
 
             // ---------- Karte Zugriff von außen (Microsoft 365) ----------
-            _cardProxy = new CardPanel(k) { Title = Texte.Get(TextId.CardProxy) };
+            _cardProxy = new CardPanel(k) { Title = L.T("Zugriff von außen (Microsoft 365)") };
             _proxyAn = new ModernCheck("", k) { Width = S(46), BackColor = Ui.Card, ForeColor = Ui.Text };
-            _proxyAn.CheckedChanged += (s, e) => { ProxyFelderSchalten(); _error.Text = ""; GeaendertAnzeigen(); };
+            _proxyAn.CheckedChanged += (s, e) => { ProxyFelderSchalten(); _error.Clear(); GeaendertAnzeigen(); };
             _proxyPort = new ModernTextBox(k) { Width = S(110) };
             _proxyPort.Box.MaxLength = 5;
             _proxyIps = new ModernTextBox(k);
@@ -225,52 +227,53 @@ namespace ITThemensammler
             _kopfName = new ModernTextBox(k) { Width = S(260) };
             _kopfName.Box.MaxLength = 60;
             foreach (var t in new[] { _proxyPort, _proxyIps, _kopfUpn, _kopfName })
-                t.Box.TextChanged += (s, e) => { _error.Text = ""; GeaendertAnzeigen(); };
-            _proxyLabels = new[] { Texte.Get(TextId.Port), Texte.Get(TextId.ProxyConnector), Texte.Get(TextId.ProxyHeaderUpn), Texte.Get(TextId.ProxyHeaderName) }
+                t.Box.TextChanged += (s, e) => { _error.Clear(); GeaendertAnzeigen(); };
+            _proxyLabels = new[] { L.T("Port"), L.T("Connector (IP-Adressen)"), L.T("Kopfzeile UPN"), L.T("Kopfzeile Name") }
                 .Select(t => new Label { Text = t, AutoSize = true, ForeColor = Ui.Text, BackColor = Ui.Card, UseMnemonic = false }).ToArray();
-            _proxyHint = AddRow(_cardProxy, Texte.Get(TextId.ProxyOn), Texte.Get(TextId.ProxyHint), _proxyAn).Desc;
+            _proxyHint = AddRow(_cardProxy, L.T("Über den Entra-Anwendungsproxy erreichbar (Anmeldung mit Microsoft 365)"), L.T("Eigener Port nur für den Connector des Anwendungsproxys: Anfragen von anderen Adressen werden abgewiesen, die Firewall-Regel lässt nur die Connector-IPs zu (mehrere mit Komma trennen). Im Anwendungsproxy „Headerbasiert“ als einmaliges Anmelden wählen und die beiden Kopfzeilen mit user.userprincipalname und user.displayname belegen. Einzelheiten in der Liesmich."), _proxyAn).Desc;
             foreach (Control c in _proxyLabels) _cardProxy.Controls.Add(c);
             foreach (Control c in new Control[] { _proxyPort, _proxyIps, _kopfUpn, _kopfName }) _cardProxy.Controls.Add(c);
-            _tip.SetToolTip(_proxyIps, Texte.Get(TextId.ProxyIpsTip));
+            _tip.SetToolTip(_proxyIps, L.T("Interne IP-Adresse(n) des Servers bzw. der Server mit dem Microsoft Entra Private Network Connector"));
 
-            _save = new ModernButton(Texte.Get(TextId.Save), '\0', true, k);
-            _cancel = new ModernButton(Texte.Get(TextId.Cancel), '\0', false, k);
+            _save = new ModernButton(L.T("Speichern"), '\0', true, k);
+            _cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k);
             _save.Click += (s, e) => Speichern();
             _cancel.Click += (s, e) => EinstellungenLaden();
-            _error = new Label { ForeColor = Ui.Red, BackColor = Ui.Back, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, UseMnemonic = false };
+            // Zeile links neben „Abbrechen“/„Speichern“: Prüffehler und Ergebnis des Speicherns („Info- und Statuszeilen“)
+            _error = new InfoBar(k);
 
             // ---------- Karte Admin-Konten ----------
-            _cardAccounts = new CardPanel(k) { Title = Texte.Get(TextId.CardAdminAccounts) };
-            _btnAddAccount = new ModernButton(Texte.Get(TextId.AddAccount), MenuHelper.Add, false, k) { HeightUnits = 32 };
+            _cardAccounts = new CardPanel(k) { Title = L.T("Admin-Konten") };
+            _btnAddAccount = new ModernButton(L.T("Konto hinzufügen"), MenuHelper.Add, false, k) { HeightUnits = 32 };
             _btnAddAccount.UpdateSize();
             _btnAddAccount.Click += (s, e) => KontoBearbeiten(null);
             _cardAccounts.Controls.Add(_btnAddAccount);
 
             // ---------- Karte Fenster ----------
-            _cardWindow = new CardPanel(k) { Title = Texte.Get(TextId.CardWindow) };
-            var resetSize = new ModernButton(Texte.Get(TextId.RestoreButton), MenuHelper.ResetSize, false, k);
+            _cardWindow = new CardPanel(k) { Title = L.T("Fenster") };
+            var resetSize = new ModernButton(L.T("Wiederherstellen"), MenuHelper.ResetSize, false, k);
             resetSize.Click += (s, e) => Standardgroesse();
-            AddRow(_cardWindow, Texte.Get(TextId.DefaultSizeTitle), Texte.Get(TextId.DefaultSizeHint), resetSize);
+            AddRow(_cardWindow, L.T("Standardgröße wiederherstellen"), L.T("Setzt die Größe dieses Fensters zurück und zeigt es mittig auf dem Bildschirm."), resetSize);
 
             // ---------- Karte Updates (erst mit "Speichern"; nicht mehr im Info-Fenster) ----------
-            _cardUpdates = new CardPanel(k) { Title = Texte.Get(TextId.Updates) };
+            _cardUpdates = new CardPanel(k) { Title = L.T("Updates") };
             _updAuto = new ModernCheck("", k) { Width = S(46), BackColor = Ui.Card };
             _updInstall = new ModernCheck("", k) { Width = S(46), BackColor = Ui.Card };
-            AddRow(_cardUpdates, Texte.Get(TextId.CheckAutomatically), Texte.Get(TextId.CheckAutoHint), _updAuto);
-            AddRow(_cardUpdates, Texte.Get(TextId.UpdateAutomatically), Texte.Get(TextId.AutoUpdateTip, AppInfo.Name), _updInstall);
-            _updAuto.CheckedChanged += (s, e) => { _updInstall.Enabled = _updAuto.Checked; _updInstall.Invalidate(); _error.Text = ""; GeaendertAnzeigen(); };
-            _updInstall.CheckedChanged += (s, e) => { _error.Text = ""; GeaendertAnzeigen(); };
+            AddRow(_cardUpdates, L.T("Automatisch prüfen"), L.T("Kurz nach dem Start und danach regelmäßig still auf GitHub nach einer neuen Version sehen."), _updAuto);
+            AddRow(_cardUpdates, L.T("Automatisch aktualisieren"), L.F("Eine neue Version ohne Rückfrage installieren, sobald {0} nicht beschäftigt ist. Der Dienst wird dabei kurz beendet und startet danach von selbst neu.", AppInfo.Name), _updInstall);
+            _updAuto.CheckedChanged += (s, e) => { _updInstall.Enabled = _updAuto.Checked; _updInstall.Invalidate(); _error.Clear(); GeaendertAnzeigen(); };
+            _updInstall.CheckedChanged += (s, e) => { _error.Clear(); GeaendertAnzeigen(); };
 
             // ---------- Karte Sichern und Wiederherstellen ----------
-            _cardData = new CardPanel(k) { Title = Texte.Get(TextId.CardBackup) };
+            _cardData = new CardPanel(k) { Title = L.T("Sichern und Wiederherstellen") };
             _dataInfo = new Label { Location = new Point(S(20), S(48)), ForeColor = Ui.Text, BackColor = Ui.Card, AutoEllipsis = true, UseMnemonic = false };
             _cardData.Controls.Add(_dataInfo);
-            var openFolder = new ModernButton(Texte.Get(TextId.OpenButton), MenuHelper.Folder, false, k);
+            var openFolder = new ModernButton(L.T("Öffnen"), MenuHelper.Folder, false, k);
             openFolder.Click += (s, e) => Ui.Open(Speicher.Ordner);
-            AddRow(_cardData, Texte.Get(TextId.OpenDataFolder), Texte.Get(TextId.DataFolderHint), openFolder);
-            var import = new ModernButton(Texte.Get(TextId.ImportButton), MenuHelper.Open, false, k);
+            AddRow(_cardData, L.T("Datenordner öffnen"), L.T("Ordner mit Daten, Einstellungen, Protokoll und den täglichen Sicherungen."), openFolder);
+            var import = new ModernButton(L.T("Übernehmen …"), MenuHelper.Open, false, k);
             import.Click += (s, e) => Importieren();
-            AddRow(_cardData, Texte.Get(TextId.ImportData).TrimEnd(' ', '…'), Texte.Get(TextId.ImportDataTip) + ".", import);
+            AddRow(_cardData, L.T("Daten übernehmen …").TrimEnd(' ', '…'), L.T("Themen und Stammdaten aus der bisherigen Excel-Liste (.xlsm) oder aus einer daten.json übernehmen") + ".", import);
 
             _body.Controls.Add(_cardGeneral);
             _body.Controls.Add(_cardService);
@@ -300,7 +303,7 @@ namespace ITThemensammler
             _updateHost.Controls.Add(_updateBar);
 
             Controls.Add(_body);
-            Controls.Add(_message);
+            Controls.Add(_messageHost);
             Controls.Add(footer);
             Controls.Add(_updateHost);
             Controls.Add(header);
@@ -335,10 +338,9 @@ namespace ITThemensammler
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
-            // Breite fest, Höhe frei veränderbar (Inhalt rollt)
-            // (Höhe 0 bei MaximumSize heißt bei Fenstern nicht "unbegrenzt", sondern klappt das Fenster zusammen)
-            MaximumSize = new Size(Width, Math.Max(SystemInformation.VirtualScreen.Height, Height) * 2);
+            // Breite und Höhe veränderbar (Inhalt rollt); Mindestgröße: Standardbreite, Höhe ca. 520
             MinimumSize = new Size(Width, Math.Min(S(520), Height));
+            _standardBreite = Width;
             _rahmen = Height - ClientSize.Height;
             // Höhe und Bildschirm vom letzten Mal (der Screenshot-Modus nimmt immer die Standardgröße)
             if (Demo.Active) Ui.CenterOnScreen(this);
@@ -346,29 +348,20 @@ namespace ITThemensammler
             _sizeReady = true;
             FirewallHinweisAktualisieren(_gespeicherterPort); // im Konstruktor gab es noch kein Fenster-Handle
             if (Speicher.EinstellungenLesen().konten.Count == 0)
-                Meldung(Texte.Get(TextId.NoAdminYet), false);
+                Meldung(L.T("Noch kein Admin-Konto angelegt – bitte zuerst unter „Admin-Konten“ ein Konto hinzufügen."), InfoKind.Warning);
         }
 
-        protected override void WndProc(ref Message m)
+        protected override void OnResize(EventArgs e)
         {
-            base.WndProc(ref m);
-            if (m.Msg != WM_NCHITTEST) return;
-            // feste Breite: links/rechts keine Größenänderung, an den Ecken nur die Höhe
-            switch (m.Result.ToInt32())
-            {
-                case HTLEFT:
-                case HTRIGHT: m.Result = (IntPtr)HTCLIENT; break;
-                case HTTOPLEFT:
-                case HTTOPRIGHT: m.Result = (IntPtr)HTTOP; break;
-                case HTBOTTOMLEFT:
-                case HTBOTTOMRIGHT: m.Result = (IntPtr)HTBOTTOM; break;
-            }
+            base.OnResize(e);
+            // Karten an die neue Breite anpassen (eine oder zwei Spalten)
+            if (IsHandleCreated && WindowState != FormWindowState.Minimized) Anordnen();
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             if (!_installing && _test != null && _test.Laeuft &&
-                MessageBox.Show(this, Texte.Get(TextId.ConfirmCloseTest), Ui.AppName,
+                MessageBox.Show(this, L.T("Der Webserver läuft testweise und wird mit dem Fenster beendet.\r\n\r\nTrotzdem schließen?"), Ui.AppName,
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             {
                 e.Cancel = true;
@@ -385,35 +378,78 @@ namespace ITThemensammler
 
         // ------------------------------------------------------------------ Anordnung
 
-        /// <summary>Karten untereinander anordnen (Breite fest; Höhe der Konten-Karte hängt von der Zahl der Konten ab).</summary>
+        /// <summary>
+        /// Karten anordnen („Einstellungsseiten › Einheitliche Anordnung“): schmal eine Spalte, ab ca. 900 × Skalierung
+        /// Inhaltsbreite zwei Spalten (jede Karte der Reihe nach in die kürzere Spalte), keine Höchstbreite – die Karten
+        /// wachsen mit der Fensterbreite. Darunter über die ganze Breite die Infozeile und „Abbrechen“/„Speichern“.
+        /// </summary>
         private void Anordnen()
         {
-            int x = S(28), y = S(4);
-            int w = ClientSize.Width - 2 * S(28) - SystemInformation.VerticalScrollBarWidth;
+            if (_body == null || _cardData == null) return; // noch im Aufbau
+            int x = S(28), y0 = S(4), gap = S(16);
+            int w = Math.Max(S(300), ClientSize.Width - 2 * S(28) - SystemInformation.VerticalScrollBarWidth);
             var scroll = _body.AutoScrollPosition;
+            bool zwei = w >= S(900);
+            int cw = zwei ? (w - gap) / 2 : w;
+            int[] spalteY = { y0, y0 };
 
-            // Allgemein (Sprache)
-            _cardGeneral.SetBounds(x + scroll.X, y + scroll.Y, w, 0);
-            _cardGeneral.Height = LayoutRows(_cardGeneral, w, S(46)) + S(10);
-            y += _cardGeneral.Height + S(16);
+            // feste Reihenfolge der Karten: Allgemein, Dienst (Start und Hintergrund), Webserver, Zugriff von außen,
+            // Admin-Konten, Fenster, Updates, Sichern und Wiederherstellen
+            var karten = new Func<int, int>[]
+            {
+                KarteAllgemein, KarteDienst, KarteServer, KarteProxy, KarteKonten, KarteFenster, KarteUpdates, KarteDaten
+            };
+            var panels = new Control[] { _cardGeneral, _cardService, _cardServer, _cardProxy, _cardAccounts, _cardWindow, _cardUpdates, _cardData };
+            for (int i = 0; i < karten.Length; i++)
+            {
+                int spalte = zwei && spalteY[1] < spalteY[0] ? 1 : 0;
+                int cx = x + spalte * (cw + gap);
+                panels[i].SetBounds(cx + scroll.X, spalteY[spalte] + scroll.Y, cw, 0);
+                panels[i].Height = karten[i](cw);
+                spalteY[spalte] += panels[i].Height + gap;
+            }
+            int y = Math.Max(spalteY[0], spalteY[1]) - gap + S(12);
 
-            // Dienst
-            _cardService.SetBounds(x + scroll.X, y + scroll.Y, w, 0);
+            // "Abbrechen" links, "Speichern" (Primärknopf) ganz rechts, davor die Infozeile (unten unter den Karten)
+            _save.Location = new Point(x + w - _save.Width + scroll.X, y + scroll.Y);
+            _cancel.Location = new Point(_save.Left - S(10) - _cancel.Width, y + scroll.Y);
+            _error.SetBounds(x + scroll.X, y + scroll.Y, Math.Max(S(40), _cancel.Left - S(12) - x - scroll.X), _save.Height);
+            // Speichern endet unten bündig mit dem Bildlaufbereich: Abstand zur Fußzeile wie beim RDP Pilot
+            y += _save.Height;
+
+            // Platz unten zum Rollen
+            _body.AutoScrollMinSize = new Size(0, y);
+        }
+
+        private int KarteAllgemein(int w)
+        {
+            return LayoutRows(_cardGeneral, w, S(46)) + S(10);
+        }
+
+        private int KarteDienst(int w)
+        {
             _serviceDetail.Width = w - S(48) - S(20);
-            int bx = S(20), by = S(108);
-            foreach (var b in new[] { _btnInstall, _btnStart, _btnStop, _btnUpdate, _btnTest, _btnBrowser, _btnRemove })
+            // Knöpfe nebeneinander, bei schmaler Karte in die nächste Zeile; "Entfernen" rechts außen
+            int bx = S(20), by = S(108), zeile = _btnInstall.Height + S(10);
+            int rechts = _sichtbar.Contains(_btnRemove) ? _btnRemove.Width + S(10) : 0;
+            foreach (var b in new[] { _btnInstall, _btnStart, _btnStop, _btnUpdate, _btnTest, _btnBrowser })
             {
                 if (!_sichtbar.Contains(b)) continue;
+                if (bx > S(20) && bx + b.Width > w - S(20) - rechts) { bx = S(20); by += zeile; rechts = 0; }
                 b.Location = new Point(bx, by);
                 bx = b.Right + S(10);
             }
-            // "Entfernen" rechts außen
-            if (_sichtbar.Contains(_btnRemove)) _btnRemove.Location = new Point(w - S(20) - _btnRemove.Width, by);
-            _cardService.Height = by + _btnInstall.Height + S(20);
-            y += _cardService.Height + S(16);
+            if (_sichtbar.Contains(_btnRemove))
+            {
+                if (bx > S(20) && bx + _btnRemove.Width > w - S(20)) by += zeile;
+                _btnRemove.Location = new Point(w - S(20) - _btnRemove.Width, by);
+            }
+            return by + _btnInstall.Height + S(20);
+        }
 
-            // Webserver: Zeile "Port", darunter ggf. der Firewall-Hinweis
-            _cardServer.SetBounds(x + scroll.X, y + scroll.Y, w, 0);
+        private int KarteServer(int w)
+        {
+            // Zeilen, darunter ggf. der Firewall-Hinweis
             int serverBottom = LayoutRows(_cardServer, w, S(46));
             if (_fwHint.Visible)
             {
@@ -421,11 +457,12 @@ namespace ITThemensammler
                     TextRenderer.MeasureText(_fwHint.Text, _fwHint.Font, new Size(w - S(40), 0), TextFormatFlags.WordBreak).Height + S(4));
                 serverBottom = _fwHint.Bottom + S(6);
             }
-            _cardServer.Height = serverBottom + S(10);
-            y += _cardServer.Height + S(16);
+            return serverBottom + S(10);
+        }
 
-            // Zugriff von außen (Microsoft 365): Schalter als Zeile, darunter die Felder (Beschriftung links, Feld rechts)
-            _cardProxy.SetBounds(x + scroll.X, y + scroll.Y, w, 0);
+        private int KarteProxy(int w)
+        {
+            // Schalter als Zeile, darunter die Felder (Beschriftung links, Feld rechts)
             int py = LayoutRows(_cardProxy, w, S(46)) + S(6);
             var felder = new[] { _proxyPort, _proxyIps, _kopfUpn, _kopfName };
             for (int i = 0; i < felder.Length; i++)
@@ -433,13 +470,14 @@ namespace ITThemensammler
                 _proxyLabels[i].Location = new Point(S(20), py + S(7));
                 felder[i].Location = new Point(S(200), py);
                 if (felder[i] == _proxyIps) felder[i].Width = Math.Max(S(200), w - S(220));
+                else felder[i].Width = Math.Min(felder[i] == _proxyPort ? S(110) : S(260), Math.Max(S(110), w - S(220)));
                 py += felder[i].Height + S(10);
             }
-            _cardProxy.Height = py + S(10);
-            y += _cardProxy.Height + S(16);
+            return py + S(10);
+        }
 
-            // Admin-Konten
-            _cardAccounts.SetBounds(x + scroll.X, y + scroll.Y, w, 0);
+        private int KarteKonten(int w)
+        {
             _btnAddAccount.Location = new Point(w - S(20) - _btnAddAccount.Width, S(12));
             int ry = S(52);
             foreach (var row in _accountRows)
@@ -447,34 +485,24 @@ namespace ITThemensammler
                 row.SetBounds(S(12), ry, w - S(24), S(44));
                 ry += S(44);
             }
-            _cardAccounts.Height = ry + S(14);
-            y += _cardAccounts.Height + S(16);
+            return ry + S(14);
+        }
 
-            // Fenster
-            _cardWindow.SetBounds(x + scroll.X, y + scroll.Y, w, 0);
-            _cardWindow.Height = LayoutRows(_cardWindow, w, S(46)) + S(10);
-            y += _cardWindow.Height + S(16);
+        private int KarteFenster(int w)
+        {
+            return LayoutRows(_cardWindow, w, S(46)) + S(10);
+        }
 
-            // Updates
-            _cardUpdates.SetBounds(x + scroll.X, y + scroll.Y, w, 0);
-            _cardUpdates.Height = LayoutRows(_cardUpdates, w, S(46)) + S(10);
-            y += _cardUpdates.Height + S(16);
+        private int KarteUpdates(int w)
+        {
+            return LayoutRows(_cardUpdates, w, S(46)) + S(10);
+        }
 
-            // Sichern und Wiederherstellen: Stand der Daten, darunter die Aktionen als Zeilen
-            _cardData.SetBounds(x + scroll.X, y + scroll.Y, w, 0);
+        private int KarteDaten(int w)
+        {
+            // Stand der Daten, darunter die Aktionen als Zeilen
             _dataInfo.SetBounds(S(20), S(46), w - S(40), S(52));
-            _cardData.Height = LayoutRows(_cardData, w, _dataInfo.Bottom + S(4)) + S(10);
-            y += _cardData.Height + S(12);
-
-            // "Abbrechen" links, "Speichern" (Primärknopf) ganz rechts, davor die Fehlerzeile (unten unter den Karten)
-            _save.Location = new Point(x + w - _save.Width + scroll.X, y + scroll.Y);
-            _cancel.Location = new Point(_save.Left - S(10) - _cancel.Width, y + scroll.Y);
-            _error.SetBounds(x + scroll.X, y + scroll.Y, _cancel.Left - S(12) - x - scroll.X, _save.Height);
-            // Speichern endet unten bündig mit dem Bildlaufbereich: Abstand zur Fußzeile wie beim RDP Pilot
-            y += _save.Height;
-
-            // Platz unten zum Rollen
-            _body.AutoScrollMinSize = new Size(0, y);
+            return LayoutRows(_cardData, w, _dataInfo.Bottom + S(4)) + S(10);
         }
 
         /// <summary>Einstellungszeile: Titel, darunter grau die Erklärung, rechts Schalter, Auswahl, Feld oder Knopf.</summary>
@@ -526,19 +554,29 @@ namespace ITThemensammler
 
         // ------------------------------------------------------------------ Fenster
 
-        /// <summary>Fensterhöhe und Bildschirm aus der Registrierung (nur dieser Benutzer und dieser PC) übernehmen und mittig zeigen.</summary>
+        /// <summary>
+        /// Fenstergröße, „maximiert“ und Bildschirm aus der Registrierung (nur dieser Benutzer und dieser PC) übernehmen
+        /// und mittig zeigen. Größe skalierungsunabhängig, auf Arbeitsbereich und Mindestgröße begrenzt; die Breite gibt
+        /// es erst ab 1.51 (fehlt sie, bleibt die Standardbreite).
+        /// </summary>
         private void FensterLaden()
         {
             Screen screen = null;
-            int hoehe = 0;
+            int hoehe = 0, breite = 0;
+            bool maximiert = false;
             try
             {
                 using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(FensterSchluessel))
                 {
                     if (key != null)
                     {
-                        object layout = key.GetValue("Layout"), h = key.GetValue("Hoehe");
-                        if (layout is int && (int)layout == LayoutVersion && h is int) hoehe = (int)h;
+                        object layout = key.GetValue("Layout"), h = key.GetValue("Hoehe"), b = key.GetValue("Breite"), m = key.GetValue("Maximiert");
+                        if (layout is int && (int)layout == LayoutVersion)
+                        {
+                            if (h is int) hoehe = (int)h;
+                            if (b is int) breite = (int)b;
+                            maximiert = m is int && (int)m == 1;
+                        }
                         string name = key.GetValue("Bildschirm") as string;
                         if (!string.IsNullOrEmpty(name)) screen = Screen.AllScreens.FirstOrDefault(s => s.DeviceName == name);
                     }
@@ -547,9 +585,12 @@ namespace ITThemensammler
             catch { }
             if (screen == null) screen = Screen.FromPoint(Cursor.Position);
             var wa = screen.WorkingArea;
-            int ziel = hoehe > 0 ? S(hoehe) + _rahmen : Height;
-            Height = Math.Max(MinimumSize.Height, Math.Min(wa.Height, ziel));
+            int zielH = hoehe > 0 ? S(hoehe) + _rahmen : Height;
+            int zielB = breite > 0 ? S(breite) + (Width - ClientSize.Width) : Width;
+            Height = Math.Max(MinimumSize.Height, Math.Min(wa.Height, zielH));
+            Width = Math.Max(MinimumSize.Width, Math.Min(wa.Width, zielB));
             Location = new Point(wa.X + Math.Max(0, (wa.Width - Width) / 2), wa.Y + Math.Max(0, (wa.Height - Height) / 2));
+            if (maximiert) WindowState = FormWindowState.Maximized;
         }
 
         private void FensterGeaendert()
@@ -559,31 +600,35 @@ namespace ITThemensammler
             _sizeTimer.Start();
         }
 
-        /// <summary>Höhe ohne Hinweisleiste und skalierungsunabhängig merken, dazu den Bildschirm (Gerätename).</summary>
+        /// <summary>Größe ohne Hinweisleiste und skalierungsunabhängig merken, dazu „maximiert“ und den Bildschirm (Gerätename).</summary>
         private void FensterSpeichern()
         {
-            if (!_sizeReady || Demo.Active || !IsHandleCreated) return;
+            if (!_sizeReady || Demo.Active || !IsHandleCreated || WindowState == FormWindowState.Minimized) return;
             try
             {
                 var b = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
                 int innen = b.Height - _rahmen - _barGrow;
-                if (innen <= 0) return;
+                int innenB = b.Width - (Width - ClientSize.Width);
+                if (innen <= 0 || innenB <= 0) return;
                 using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(FensterSchluessel))
                 {
                     key.SetValue("Layout", LayoutVersion, Microsoft.Win32.RegistryValueKind.DWord);
                     key.SetValue("Hoehe", (int)Math.Round(innen / k), Microsoft.Win32.RegistryValueKind.DWord);
+                    key.SetValue("Breite", (int)Math.Round(innenB / k), Microsoft.Win32.RegistryValueKind.DWord);
+                    key.SetValue("Maximiert", WindowState == FormWindowState.Maximized ? 1 : 0, Microsoft.Win32.RegistryValueKind.DWord);
                     key.SetValue("Bildschirm", Screen.FromRectangle(b).DeviceName, Microsoft.Win32.RegistryValueKind.String);
                 }
             }
             catch { }
         }
 
-        /// <summary>"Standardgröße wiederherstellen": Höhe wie beim ersten Start, mittig auf dem aktuellen Bildschirm.</summary>
+        /// <summary>"Standardgröße wiederherstellen": Größe wie beim ersten Start, mittig auf dem aktuellen Bildschirm.</summary>
         private void Standardgroesse()
         {
             if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
             var wa = Screen.FromControl(this).WorkingArea;
             int innen = Math.Min(S(900), wa.Height - S(80)) + _barGrow;
+            Width = Math.Min(wa.Width, _standardBreite);
             Height = Math.Max(MinimumSize.Height, Math.Min(wa.Height, innen + _rahmen));
             Location = new Point(wa.X + Math.Max(0, (wa.Width - Width) / 2), wa.Y + Math.Max(0, (wa.Height - Height) / 2));
             FensterSpeichern();
@@ -614,16 +659,16 @@ namespace ITThemensammler
             Color farbe;
             switch (z)
             {
-                case DienstZustand.Laeuft: zustandText = Texte.Get(TextId.ServiceRunning); glyph = MenuHelper.Completed; farbe = Ui.Green; break;
-                case DienstZustand.Gestoppt: zustandText = Texte.Get(TextId.ServiceStoppedState); glyph = MenuHelper.Warning; farbe = Ui.Red; break;
-                case DienstZustand.Startet: zustandText = Texte.Get(TextId.ServiceStartingState); glyph = MenuHelper.Sync; farbe = Ui.Muted; break;
-                case DienstZustand.Stoppt: zustandText = Texte.Get(TextId.ServiceStoppingState); glyph = MenuHelper.Sync; farbe = Ui.Muted; break;
+                case DienstZustand.Laeuft: zustandText = L.T("Dienst läuft"); glyph = MenuHelper.Completed; farbe = Ui.Green; break;
+                case DienstZustand.Gestoppt: zustandText = L.T("Dienst ist beendet"); glyph = MenuHelper.Warning; farbe = Ui.Red; break;
+                case DienstZustand.Startet: zustandText = L.T("Dienst startet …"); glyph = MenuHelper.Sync; farbe = Ui.Muted; break;
+                case DienstZustand.Stoppt: zustandText = L.T("Dienst wird beendet …"); glyph = MenuHelper.Sync; farbe = Ui.Muted; break;
                 case DienstZustand.NichtEingerichtet:
-                    zustandText = test ? Texte.Get(TextId.TestRunning) : Texte.Get(TextId.ServiceNotInstalled);
+                    zustandText = test ? L.T("Läuft testweise (ohne Dienst)") : L.T("Dienst ist nicht eingerichtet");
                     glyph = test ? MenuHelper.Completed : MenuHelper.Info;
                     farbe = test ? Ui.Yellow : Ui.Muted;
                     break;
-                default: zustandText = Texte.Get(TextId.StateUnknown); glyph = MenuHelper.Warning; farbe = Ui.Muted; break;
+                default: zustandText = L.T("Zustand unbekannt"); glyph = MenuHelper.Warning; farbe = Ui.Muted; break;
             }
             bool erreichbar = z == DienstZustand.Laeuft || test;
 
@@ -641,12 +686,12 @@ namespace ITThemensammler
                 string detail;
                 if (z == DienstZustand.NichtEingerichtet)
                     detail = test
-                        ? Texte.Get(TextId.TestDetail)
-                        : Texte.Get(TextId.InstallDetail);
+                        ? L.T("Der Webserver läuft nur, solange dieses Fenster offen ist.")
+                        : L.T("Zum dauerhaften Betrieb den Dienst einrichten: Er startet mit Windows, auch ohne angemeldeten Benutzer.");
                 else if (neuer)
-                    detail = Texte.Get(TextId.OlderServiceDetail, Ui.ShortVersion(DienstSteuerung.InstallierteVersion()), Ui.DisplayVersion);
+                    detail = L.F("Eingerichtet ist Version {0} – dieses Fenster hat Version {1}.", Ui.ShortVersion(DienstSteuerung.InstallierteVersion()), Ui.DisplayVersion);
                 else
-                    detail = Texte.Get(TextId.ServiceDetail, Ui.ShortVersion(DienstSteuerung.InstallierteVersion()), DienstSteuerung.ProgrammOrdner);
+                    detail = L.F("Startet automatisch mit Windows · Version {0} · {1}", Ui.ShortVersion(DienstSteuerung.InstallierteVersion()), DienstSteuerung.ProgrammOrdner);
                 _serviceDetail.Text = detail;
                 _tip.SetToolTip(_serviceDetail, detail);
                 _serviceDetail.Height = S(22);
@@ -654,7 +699,7 @@ namespace ITThemensammler
                 bool eingerichtet = z != DienstZustand.NichtEingerichtet && z != DienstZustand.Unbekannt;
                 Zeigen(_btnInstall, z == DienstZustand.NichtEingerichtet);
                 Zeigen(_btnTest, z == DienstZustand.NichtEingerichtet);
-                _btnTest.Text = test ? Texte.Get(TextId.TestStop) : Texte.Get(TextId.TestStart);
+                _btnTest.Text = test ? L.T("Test beenden") : L.T("Testweise starten");
                 Zeigen(_btnStart, z == DienstZustand.Gestoppt);
                 Zeigen(_btnStop, z == DienstZustand.Laeuft);
                 Zeigen(_btnUpdate, neuer);
@@ -673,18 +718,18 @@ namespace ITThemensammler
         /// <summary>Aktion mit Wartecursor ausführen; Fehler erscheinen als Meldung.</summary>
         private void Ausfuehren(string waehrend, Action aktion, string danach)
         {
-            Meldung(waehrend, false);
+            Meldung(waehrend, InfoKind.Info);
             Cursor = Cursors.WaitCursor;
             Application.DoEvents();
             try
             {
                 aktion();
-                Meldung(danach, false);
+                Meldung(danach, InfoKind.Success);
             }
             catch (Exception ex)
             {
                 Speicher.Fehler(waehrend, ex);
-                Meldung(ex.Message.Split('\n')[0].Trim(), true);
+                Meldung(ex.Message.Split('\n')[0].Trim(), InfoKind.Error);
                 MessageBox.Show(this, ex.Message, Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             finally
@@ -701,7 +746,7 @@ namespace ITThemensammler
             if (_test != null && _test.Laeuft)
             {
                 TestBeenden();
-                Meldung(Texte.Get(TextId.TestStopped), false);
+                Meldung(L.T("Testbetrieb beendet."), InfoKind.Success);
             }
             else
             {
@@ -709,13 +754,13 @@ namespace ITThemensammler
                 {
                     _test = new WebServer();
                     _test.Starten();
-                    if (_test.HttpsFehler != null) Meldung(Texte.Get(TextId.HttpsNotRunning, _test.HttpsFehler), true);
-                    else Meldung(Texte.Get(TextId.TestStarted, Adresse()), false);
+                    if (_test.HttpsFehler != null) Meldung(L.F("Testbetrieb läuft nur über HTTP, HTTPS geht nicht: {0}", _test.HttpsFehler), InfoKind.Error);
+                    else Meldung(L.F("Webserver läuft testweise: {0}", Adresse()), InfoKind.Success);
                 }
                 catch (Exception ex)
                 {
                     _test = null;
-                    Meldung(ex.Message, true);
+                    Meldung(ex.Message, InfoKind.Error);
                 }
             }
             _serviceState.Text = "";
@@ -750,13 +795,13 @@ namespace ITThemensammler
             _httpsKnopf.Text = HttpsModusText(_httpsModus);
             _httpsPort.Text = _gespeichert.httpsPort.ToString(CultureInfo.InvariantCulture);
             HttpsFelderSchalten();
-            _sprache = Texte.Parse(_gespeichert.sprache);
+            _sprache = L.ParseSetting(_gespeichert.sprache);
             _spracheKnopf.Text = SpracheText(_sprache);
             _updAuto.Checked = _gespeichert.updateAuto != false;
             _updInstall.Checked = _gespeichert.updateAutoInstall == true;
             _updInstall.Enabled = _updAuto.Checked;
             ProxyFelderSchalten();
-            _error.Text = "";
+            _error.Clear();
             GeaendertAnzeigen();
             FirewallHinweisAktualisieren(_gespeicherterPort);
         }
@@ -824,27 +869,31 @@ namespace ITThemensammler
 
         private bool SpracheGeaendert()
         {
-            return _gespeichert != null && _sprache != Texte.Parse(_gespeichert.sprache);
+            return _gespeichert != null && _sprache != L.ParseSetting(_gespeichert.sprache);
         }
 
         /// <summary>Text im Auswahlfeld: "Automatisch (Deutsch)" mit der erkannten Sprache bzw. der Name der Sprache.</summary>
-        private static string SpracheText(Sprache s)
+        private static string SpracheText(string einstellung)
         {
-            return s == Sprache.Auto ? Texte.Get(TextId.LanguageAuto, Texte.Name(Texte.Aufloesen(Sprache.Auto))) : Texte.Name(s);
+            var l = L.Find(einstellung);
+            return l == null ? L.F("Automatisch ({0})", L.AutoLanguage.Name) : l.Name;
         }
 
         private void SpracheMenue()
         {
             var mb = new ModernMenuBuilder(this);
             var menu = mb.CreateMenu();
-            foreach (var option in new[] { Sprache.Auto, Sprache.DE, Sprache.EN })
+            // „Automatisch (…)“ ganz oben, danach die vorhandenen Sprachen in der festen Reihenfolge mit eigenem Namen
+            var optionen = new List<string> { L.AutoSetting };
+            foreach (var l in L.Languages) optionen.Add(l.Code);
+            foreach (var option in optionen)
             {
                 var wahl = option;
                 var item = mb.Item(SpracheText(wahl), '\0', () =>
                 {
                     _sprache = wahl;
                     _spracheKnopf.Text = SpracheText(wahl);
-                    _error.Text = "";
+                    _error.Clear();
                     GeaendertAnzeigen();
                 });
                 item.Radio = true;
@@ -870,7 +919,7 @@ namespace ITThemensammler
 
         private static string HttpsModusText(string modus)
         {
-            return Texte.Get(modus == Https.ModusEigen ? TextId.HttpsOwn : modus == Https.ModusSpeicher ? TextId.HttpsStore : TextId.HttpsOff);
+            return (modus == Https.ModusEigen ? L.T("Eigenes Zertifikat") : modus == Https.ModusSpeicher ? L.T("Zertifikat aus dem Computerspeicher") : L.T("Aus (nur HTTP)"));
         }
 
         private void HttpsMenue()
@@ -884,7 +933,7 @@ namespace ITThemensammler
                 {
                     _httpsModus = wahl;
                     _httpsKnopf.Text = HttpsModusText(wahl);
-                    _error.Text = "";
+                    _error.Clear();
                     HttpsFelderSchalten();
                     GeaendertAnzeigen();
                 });
@@ -902,7 +951,7 @@ namespace ITThemensammler
             var liste = Https.Auswahl();
             if (liste.Count == 0)
             {
-                var leer = mb.Item(Texte.Get(TextId.HttpsCertNone), '\0', () => { });
+                var leer = mb.Item(L.T("Kein passendes Zertifikat im Computerspeicher (gültig, mit privatem Schlüssel, für Serverauthentifizierung)."), '\0', () => { });
                 leer.Enabled = false;
                 menu.Items.Add(leer);
             }
@@ -912,7 +961,7 @@ namespace ITThemensammler
                 var item = mb.Item(Https.Beschreibung(c), '\0', () =>
                 {
                     _httpsZertifikat = fingerabdruck;
-                    _error.Text = "";
+                    _error.Clear();
                     HttpsFelderSchalten();
                     GeaendertAnzeigen();
                 });
@@ -946,8 +995,8 @@ namespace ITThemensammler
             string knopf, text;
             if (!an)
             {
-                knopf = Texte.Get(TextId.HttpsCertChoose);
-                text = Texte.Get(TextId.HttpsCertOffHint);
+                knopf = L.T("Zertifikat wählen");
+                text = L.T("Nur mit HTTPS.");
             }
             else if (c != null)
             {
@@ -957,13 +1006,13 @@ namespace ITThemensammler
             else if (_httpsModus == Https.ModusEigen)
             {
                 var namen = Https.Namen();
-                knopf = namen.Count > 0 ? namen[0] : Texte.Get(TextId.HttpsOwn);
-                text = Texte.Get(TextId.HttpsCertOwnNew, string.Join(", ", namen.ToArray()));
+                knopf = namen.Count > 0 ? namen[0] : L.T("Eigenes Zertifikat");
+                text = L.F("Wird beim Speichern erzeugt: 10 Jahre gültig, für {0}.", string.Join(", ", namen.ToArray()));
             }
             else
             {
-                knopf = Texte.Get(TextId.HttpsCertChoose);
-                text = Texte.Get(_httpsZertifikat.Length > 0 ? TextId.HttpsCertMissing : Https.Auswahl().Count == 0 ? TextId.HttpsCertNone : TextId.HttpsCertStoreHint);
+                knopf = L.T("Zertifikat wählen");
+                text = (_httpsZertifikat.Length > 0 ? L.T("Das gewählte Zertifikat ist nicht mehr im Computerspeicher oder nicht mehr gültig.") : Https.Auswahl().Count == 0 ? L.T("Kein passendes Zertifikat im Computerspeicher (gültig, mit privatem Schlüssel, für Serverauthentifizierung).") : L.T("Zertifikat aus „Eigene Zertifikate“ des Computers wählen. Verlängert die Zertifizierungsstelle es, übernimmt der Dienst das neue automatisch."));
             }
             _zertKnopf.Text = knopf;
             _zertZeile.Desc.Text = text;
@@ -987,12 +1036,12 @@ namespace ITThemensammler
                 Cursor = Cursors.WaitCursor;
                 var c = _httpsModus == Https.ModusEigen ? Https.EigenesSicherstellen() : HttpsZertifikat();
                 Cursor = Cursors.Default;
-                if (c == null) { Meldung(Texte.Get(TextId.HttpsNoCertSelected), true); return; }
+                if (c == null) { Meldung(L.T("Bitte ein Zertifikat für HTTPS wählen."), InfoKind.Error); return; }
                 HttpsFelderSchalten();
                 using (var dlg = new SaveFileDialog
                 {
-                    Title = Texte.Get(TextId.HttpsExportTitle),
-                    Filter = Texte.Get(TextId.HttpsExportFilter),
+                    Title = L.T("Zertifikat exportieren"),
+                    Filter = L.T("Zertifikat (*.cer)|*.cer"),
                     FileName = Rx.Replace(Https.Name(c), "[^A-Za-z0-9._-]", "_") + ".cer",
                     OverwritePrompt = true
                 })
@@ -1000,13 +1049,13 @@ namespace ITThemensammler
                     if (dlg.ShowDialog(this) != DialogResult.OK) return;
                     File.WriteAllBytes(dlg.FileName, c.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Cert));
                     Speicher.Protokoll("HTTPS: Zertifikat exportiert (" + Https.Name(c) + ")");
-                    Meldung(Texte.Get(TextId.HttpsExported, dlg.FileName), false);
+                    Meldung(L.F("Zertifikat gespeichert: {0}", dlg.FileName), InfoKind.Success);
                 }
             }
             catch (Exception ex)
             {
                 Speicher.Fehler("Zertifikat exportieren", ex);
-                Meldung(ex.Message.Split('\n')[0].Trim(), true);
+                Meldung(ex.Message.Split('\n')[0].Trim(), InfoKind.Error);
             }
             finally
             {
@@ -1019,7 +1068,7 @@ namespace ITThemensammler
             int port;
             if (!int.TryParse(_port.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out port) || port < 1 || port > 65535)
             {
-                _error.Text = Texte.Get(TextId.PortInvalid);
+                _error.SetMessage(L.T("Bitte einen Port zwischen 1 und 65535 eingeben."), InfoKind.Error);
                 return;
             }
             bool proxyAn = _proxyAn.Checked;
@@ -1028,22 +1077,22 @@ namespace ITThemensammler
             string kopfUpn = _kopfUpn.Text.Trim(), kopfName = _kopfName.Text.Trim();
             if (!int.TryParse(_proxyPort.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out proxyPort) || proxyPort < 1 || proxyPort > 65535)
             {
-                if (proxyAn) { _error.Text = Texte.Get(TextId.ProxyPortInvalid); return; }
+                if (proxyAn) { _error.SetMessage(L.T("Bitte für den Anwendungsproxy einen Port zwischen 1 und 65535 eingeben."), InfoKind.Error); return; }
                 proxyPort = _gespeichert.proxyPort;
             }
             if (proxyAn)
             {
-                if (proxyPort == port) { _error.Text = Texte.Get(TextId.ProxyPortSame, port); return; }
-                if (ips.Count == 0) { _error.Text = Texte.Get(TextId.ProxyNoIp); return; }
+                if (proxyPort == port) { _error.SetMessage(L.F("Der Anwendungsproxy braucht einen eigenen Port (nicht {0}).", port), InfoKind.Error); return; }
+                if (ips.Count == 0) { _error.SetMessage(L.T("Bitte die IP-Adresse des Connectors eintragen."), InfoKind.Error); return; }
                 foreach (string ip in ips)
                 {
                     System.Net.IPAddress a;
-                    if (!System.Net.IPAddress.TryParse(ip, out a)) { _error.Text = Texte.Get(TextId.InvalidIp, ip); return; }
+                    if (!System.Net.IPAddress.TryParse(ip, out a)) { _error.SetMessage(L.F("„{0}“ ist keine gültige IP-Adresse.", ip), InfoKind.Error); return; }
                 }
                 foreach (string kz in new[] { kopfUpn, kopfName })
                     if (!Rx.IsMatch(kz, "^[A-Za-z][A-Za-z0-9-]{1,59}$"))
                     {
-                        _error.Text = Texte.Get(TextId.InvalidHeader, kz);
+                        _error.SetMessage(L.F("Ungültiger Name einer Kopfzeile: „{0}“ (nur Buchstaben, Ziffern und Bindestrich).", kz), InfoKind.Error);
                         return;
                     }
             }
@@ -1052,14 +1101,14 @@ namespace ITThemensammler
             int httpsPort;
             if (!int.TryParse(_httpsPort.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out httpsPort) || httpsPort < 1 || httpsPort > 65535)
             {
-                if (httpsAn) { _error.Text = Texte.Get(TextId.HttpsPortInvalid); return; }
+                if (httpsAn) { _error.SetMessage(L.T("Bitte für HTTPS einen Port zwischen 1 und 65535 eingeben."), InfoKind.Error); return; }
                 httpsPort = _gespeichert.httpsPort;
             }
             if (httpsAn)
             {
-                if (httpsPort == port) { _error.Text = Texte.Get(TextId.HttpsPortSame, port); return; }
-                if (proxyAn && httpsPort == proxyPort) { _error.Text = Texte.Get(TextId.HttpsPortSame, proxyPort); return; }
-                if (httpsModus == Https.ModusSpeicher && httpsZertifikat.Length == 0) { _error.Text = Texte.Get(TextId.HttpsNoCertSelected); return; }
+                if (httpsPort == port) { _error.SetMessage(L.F("HTTPS braucht einen eigenen Port (nicht {0}).", port), InfoKind.Error); return; }
+                if (proxyAn && httpsPort == proxyPort) { _error.SetMessage(L.F("HTTPS braucht einen eigenen Port (nicht {0}).", proxyPort), InfoKind.Error); return; }
+                if (httpsModus == Https.ModusSpeicher && httpsZertifikat.Length == 0) { _error.SetMessage(L.T("Bitte ein Zertifikat für HTTPS wählen."), InfoKind.Error); return; }
             }
             bool proxyGeaendert = ProxyGeaendert();
             bool httpsGeaendert = HttpsGeaendert();
@@ -1073,19 +1122,19 @@ namespace ITThemensammler
             var z = DienstSteuerung.Zustand();
             if (port != _gespeicherterPort && PortBelegt(port))
             {
-                _error.Text = Texte.Get(TextId.PortInUse, port);
+                _error.SetMessage(L.F("Port {0} ist belegt.", port), InfoKind.Error);
                 return;
             }
             bool proxyPortNeu = proxyAn && (_gespeichert.proxyAn != true || proxyPort != _gespeichert.proxyPort);
             if (proxyPortNeu && PortBelegt(proxyPort))
             {
-                _error.Text = Texte.Get(TextId.PortInUse, proxyPort);
+                _error.SetMessage(L.F("Port {0} ist belegt.", proxyPort), InfoKind.Error);
                 return;
             }
             bool httpsPortNeu = httpsAn && (!Https.An(_gespeichert) || httpsPort != _gespeichert.httpsPort);
             if (httpsPortNeu && PortBelegt(httpsPort))
             {
-                _error.Text = Texte.Get(TextId.PortInUse, httpsPort);
+                _error.SetMessage(L.F("Port {0} ist belegt.", httpsPort), InfoKind.Error);
                 return;
             }
             bool httpsAltAn = Https.An(_gespeichert);
@@ -1106,7 +1155,7 @@ namespace ITThemensammler
                     e.proxyIps = ips;
                     if (kopfUpn.Length > 0) e.proxyKopfUpn = kopfUpn;
                     if (kopfName.Length > 0) e.proxyKopfName = kopfName;
-                    e.sprache = Texte.Kennung(sprache);
+                    e.sprache = sprache;
                     e.updateAuto = updAuto;
                     e.updateAutoInstall = updInstall;
                 });
@@ -1124,7 +1173,7 @@ namespace ITThemensammler
                     Speicher.Protokoll("Updates: automatisch prüfen " + (updAuto ? "an" : "aus") + ", automatisch aktualisieren " + (updInstall ? "an" : "aus"));
                     if (installNeu) BeginInvoke(new Action(TryAutoUpdate)); // schon bekannte neue Version: gleich versuchen
                 }
-                if (spracheGeaendert) Speicher.Protokoll("Sprache geändert auf " + (sprache == Sprache.Auto ? "Automatisch" : Texte.Name(sprache)));
+                if (spracheGeaendert) Speicher.Protokoll("Sprache geändert auf " + (L.Find(sprache) == null ? "Automatisch" : L.Find(sprache).Name));
                 if (port != _gespeicherterPort) Speicher.Protokoll("Port geändert auf " + port);
                 if (httpsGeaendert)
                     Speicher.Protokoll("HTTPS " + (!httpsAn ? "aus" : "an (" + (httpsModus == Https.ModusEigen ? "eigenes Zertifikat" : "Zertifikat " + httpsZertifikat) +
@@ -1133,11 +1182,12 @@ namespace ITThemensammler
                     Speicher.Protokoll("Zugriff von außen (Anwendungsproxy) " + (proxyAn ? "an: Port " + proxyPort + ", Connector " + string.Join(", ", ips.ToArray()) : "aus"));
                 EinstellungenLaden();
                 // neue Sprache: Fenster gleich neu aufbauen (nicht, solange der Webserver testweise im Fenster läuft)
-                bool fensterSprache = spracheGeaendert && Texte.Aufloesen(sprache) != Texte.Aktuell;
+                bool fensterSprache = spracheGeaendert && L.Resolve(sprache) != L.Current;
                 bool testLaeuft = _test != null && _test.Laeuft;
-                Meldung(!spracheGeaendert && !serverGeaendert ? Texte.Get(TextId.SettingsSaved)
-                    : !spracheGeaendert ? Texte.Get(TextId.SavedAddress, Adresse())
-                    : fensterSprache && testLaeuft ? Texte.Get(TextId.LanguageNextOpen) : Texte.Get(TextId.LanguageChanged), false);
+                // Ergebnis des Speicherns links neben den Knöpfen
+                _error.SetMessage(!spracheGeaendert && !serverGeaendert ? L.T("Einstellungen gespeichert.")
+                    : !spracheGeaendert ? L.F("Gespeichert. Weboberfläche: {0}", Adresse())
+                    : fensterSprache && testLaeuft ? L.T("Gespeichert. Das Verwaltungsfenster wechselt die Sprache beim nächsten Öffnen, die Weboberfläche beim nächsten Laden der Seite.") : L.T("Gespeichert. Die Weboberfläche zeigt die neue Sprache beim nächsten Laden der Seite."), InfoKind.Success);
                 if (fensterSprache && !testLaeuft)
                 {
                     Neuaufbau = true;
@@ -1147,7 +1197,7 @@ namespace ITThemensammler
             catch (Exception ex)
             {
                 Speicher.Fehler("Port speichern", ex);
-                _error.Text = ex.Message.Split('\n')[0].Trim();
+                _error.SetMessage(ex.Message.Split('\n')[0].Trim(), InfoKind.Error);
             }
             finally
             {
@@ -1184,7 +1234,7 @@ namespace ITThemensammler
             {
                 var leer = new Label
                 {
-                    Text = Texte.Get(TextId.NoAccountYet),
+                    Text = L.T("Noch kein Konto. Admins melden sich in der Weboberfläche oben rechts mit „Anmelden“ an und können dann Themen bearbeiten, erledigen und löschen, Stammdaten pflegen und das Kundenlogo austauschen."),
                     ForeColor = Ui.Muted,
                     BackColor = Ui.Card,
                     Padding = new Padding(S(8), S(4), S(8), 0),
@@ -1200,35 +1250,54 @@ namespace ITThemensammler
                 bool ersteZeile = i == 0;
                 var row = new Panel { BackColor = Ui.Card };
                 var glyph = new PictureBox { Image = MenuHelper.Glyph(MenuHelper.Lock, Ui.Muted, S(16)), Size = new Size(S(16), S(16)), Location = new Point(S(8), S(14)), BackColor = Ui.Card };
-                var text = new Label { Text = name, AutoSize = true, Location = new Point(S(36), S(12)), Font = new Font("Segoe UI Semibold", 9.5f), ForeColor = Ui.Text, BackColor = Ui.Card, UseMnemonic = false };
+                var text = new Label { Text = name, AutoSize = false, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, Location = new Point(S(36), S(10)), Font = new Font("Segoe UI Semibold", 9.5f), ForeColor = Ui.Text, BackColor = Ui.Card, UseMnemonic = false };
+                text.Height = text.PreferredHeight + S(4);
+                int nameBreite = text.PreferredWidth;
                 string seit = Datum(konto.erstellt);
-                var info = new Label { Text = seit.Length > 0 ? Texte.Get(TextId.CreatedOn, seit) : "", AutoSize = true, ForeColor = Ui.Muted, BackColor = Ui.Card, UseMnemonic = false };
-                var pw = new ModernButton(Texte.Get(TextId.ChangePassword), MenuHelper.Edit, false, k) { HeightUnits = 32 };
+                var info = new Label { Text = seit.Length > 0 ? L.F("angelegt am {0}", seit) : "", AutoSize = true, ForeColor = Ui.Muted, BackColor = Ui.Card, UseMnemonic = false };
+                string pwText = L.T("Kennwort ändern");
+                var pw = new ModernButton(pwText, MenuHelper.Edit, false, k) { HeightUnits = 32 };
                 pw.UpdateSize();
+                int pwVoll = pw.Width;
                 var del = new ModernButton("", MenuHelper.Delete, false, k) { HeightUnits = 32 };
                 del.UpdateSize();
-                _tip.SetToolTip(del, Texte.Get(TextId.DeleteAccount));
+                _tip.SetToolTip(del, L.T("Konto löschen"));
                 pw.Click += (s, e) => KontoBearbeiten(name);
                 del.Click += (s, e) =>
                 {
-                    if (MessageBox.Show(this, Texte.Get(TextId.ConfirmDeleteAccount, name), Ui.AppName,
+                    if (MessageBox.Show(this, L.F("Angemeldete Sitzungen dieses Kontos enden sofort.\r\n\r\nKonto „{0}“ löschen?", name), Ui.AppName,
                         MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
                     Speicher.KontoLoeschen(name);
                     Speicher.Protokoll("Konto gelöscht: " + name);
                     KontenAnzeigen();
                     Anordnen();
-                    Meldung(Texte.Get(TextId.AccountDeleted, name), false);
+                    Meldung(L.F("Konto „{0}“ gelöscht.", name), InfoKind.Success);
                 };
                 row.Controls.Add(glyph);
                 row.Controls.Add(text);
                 row.Controls.Add(info);
                 row.Controls.Add(pw);
                 row.Controls.Add(del);
+                // Mindestbreite für den Namen („Listen in Karten“, Referenz Wake on LAN 1.141): reicht der Platz nicht,
+                // zuerst „Kennwort ändern“ nur als Symbol (Text im Tooltip), dann „angelegt am …“ weglassen, zuletzt den
+                // Namen mit „…“ kürzen
                 row.Layout += (s, e) =>
                 {
+                    int minName = S(120);
                     del.Location = new Point(row.Width - del.Width - S(8), (row.Height - del.Height) / 2);
+                    bool nurSymbol = text.Left + minName + S(12) + pwVoll + S(8) + del.Width + S(8) > row.Width;
+                    string soll = nurSymbol ? "" : pwText;
+                    if (pw.Text != soll)
+                    {
+                        pw.Text = soll;
+                        pw.UpdateSize();
+                        _tip.SetToolTip(pw, nurSymbol ? pwText : null);
+                    }
                     pw.Location = new Point(del.Left - S(8) - pw.Width, (row.Height - pw.Height) / 2);
+                    int platz = Math.Max(S(20), pw.Left - S(12) - text.Left);
+                    text.Width = Math.Min(nameBreite, platz);
                     info.Location = new Point(text.Right + S(12), text.Top + (text.Height - info.Height) / 2);
+                    info.Visible = info.Text.Length > 0 && info.Right <= pw.Left - S(12);
                 };
                 // Liste in der Karte: Zeilen 44, feine Trennlinie oben an jeder Zeile mit 12 Einzug,
                 // nicht über der ersten und nicht unter der letzten Zeile
@@ -1246,7 +1315,7 @@ namespace ITThemensammler
         {
             DateTime d;
             if (!string.IsNullOrEmpty(iso) && DateTime.TryParseExact(iso, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out d))
-                return Texte.Datum(d);
+                return L.Date(d);
             return "";
         }
 
@@ -1259,7 +1328,7 @@ namespace ITThemensammler
                 Speicher.Protokoll((name == null ? "Konto angelegt: " : "Kennwort geändert: ") + d.KontoName);
                 KontenAnzeigen();
                 Anordnen();
-                Meldung(Texte.Get(name == null ? TextId.AccountCreated : TextId.PasswordChanged, d.KontoName), false);
+                Meldung(L.F(name == null ? "Konto „{0}“ angelegt." : "Kennwort für „{0}“ geändert. Angemeldete Sitzungen dieses Kontos enden.", d.KontoName), InfoKind.Success);
             }
         }
 
@@ -1277,11 +1346,11 @@ namespace ITThemensammler
                     d.stammdaten.standorte.Count,
                     d.stammdaten.termine.Count
                 });
-                text = Texte.Get(TextId.DataSummary, zahlen[0], zahlen[1], zahlen[2], zahlen[3]) + "\r\n" + Speicher.AnzeigeOrdner;
+                text = L.F("{0} offene und {1} erledigte Themen · {2} Standorte · {3} Termine", zahlen[0], zahlen[1], zahlen[2], zahlen[3]) + "\r\n" + Speicher.AnzeigeOrdner;
             }
             catch (Exception ex)
             {
-                text = Texte.Get(TextId.DataUnreadable, ex.Message);
+                text = L.F("daten.json konnte nicht gelesen werden: {0}", ex.Message);
             }
             _dataInfo.Text = text;
             _tip.SetToolTip(_dataInfo, Speicher.AnzeigeOrdner);
@@ -1291,8 +1360,8 @@ namespace ITThemensammler
         {
             using (var dlg = new OpenFileDialog
             {
-                Title = Texte.Get(TextId.ImportTitle),
-                Filter = Texte.Get(TextId.ImportFilter),
+                Title = L.T("Daten übernehmen"),
+                Filter = L.T("Excel-Liste oder Daten (*.xlsx;*.xlsm;*.json)|*.xlsx;*.xlsm;*.json|Excel-Liste (*.xlsx;*.xlsm)|*.xlsx;*.xlsm|Daten aus dem Entwurf (*.json)|*.json|Alle Dateien (*.*)|*.*"),
                 CheckFileExists = true
             })
             {
@@ -1301,8 +1370,8 @@ namespace ITThemensammler
                 string ext = Path.GetExtension(dlg.FileName).ToLowerInvariant();
                 bool excel = ext == ".xlsx" || ext == ".xlsm";
                 string frage = excel
-                    ? Texte.Get(TextId.ConfirmImportExcel, Path.GetFileName(dlg.FileName))
-                    : Texte.Get(TextId.ConfirmImportJson, Path.GetFileName(dlg.FileName));
+                    ? L.F("Themen und Stammdaten aus der Excel-Liste „{0}“ werden hinzugefügt. Themen, die es schon gibt, werden übersprungen. Der bisherige Stand wird vorher im Ordner Backup gesichert.\r\n\r\nJetzt übernehmen?", Path.GetFileName(dlg.FileName))
+                    : L.F("Die Themen und Stammdaten aus „{0}“ ersetzen den bisherigen Stand. Er wird vorher im Ordner Backup gesichert.\r\n\r\nJetzt übernehmen?", Path.GetFileName(dlg.FileName));
                 if (MessageBox.Show(this, frage, Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question,
                     excel ? MessageBoxDefaultButton.Button1 : MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
                 try
@@ -1312,24 +1381,24 @@ namespace ITThemensammler
                     {
                         var erg = ExcelImport.Importieren(dlg.FileName);
                         DatenAnzeigen();
-                        string text = Texte.Get(TextId.ImportedExcel, erg.Neu) + (erg.Vorhanden > 0 ? Texte.Get(TextId.ImportedExisting, erg.Vorhanden) : "") +
-                            Texte.Get(TextId.ImportedNew, erg.Standorte, erg.Benutzer, erg.Termine);
-                        Meldung(text, false);
+                        string text = L.F("{0} Themen übernommen", erg.Neu) + (erg.Vorhanden > 0 ? L.F(", {0} waren schon vorhanden", erg.Vorhanden) : "") +
+                            L.F(" · neu: {0} Standorte, {1} Benutzer, {2} Termine.", erg.Standorte, erg.Benutzer, erg.Termine);
+                        Meldung(text, InfoKind.Success);
                         if (erg.DatumGeschaetzt > 0)
-                            MessageBox.Show(this, text + "\r\n\r\n" + Texte.Get(TextId.ImportDateHint, erg.DatumGeschaetzt, erg.Erledigt),
+                            MessageBox.Show(this, text + "\r\n\r\n" + L.F("Hinweis: Bei {0} von {1} erledigten Themen stand in der Excel-Liste kein festes Erledigt-Datum, sondern die Formel HEUTE(). Dort wurde ersatzweise der Wunschtermin als Erledigt-Datum eingetragen.", erg.DatumGeschaetzt, erg.Erledigt),
                                 Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
                     }
                     else
                     {
                         int n = Speicher.Importieren(dlg.FileName);
                         DatenAnzeigen();
-                        Meldung(Texte.Get(TextId.ImportedTopics, n), false);
+                        Meldung(L.F("{0} Themen übernommen.", n), InfoKind.Success);
                     }
                 }
                 catch (Exception ex)
                 {
                     Speicher.Fehler("Daten übernehmen", ex);
-                    Meldung(Texte.Get(TextId.ImportFailed, ex.Message), true);
+                    Meldung(L.F("Übernehmen fehlgeschlagen: {0}", ex.Message), InfoKind.Error);
                 }
                 finally
                 {
@@ -1354,30 +1423,29 @@ namespace ITThemensammler
                 switch (UpdateCheck.ResultKind(result, out v))
                 {
                     case UpdateResult.Ok:
-                        Meldung(Texte.Get(TextId.UpdateInstalledMsg, Ui.ShortVersion(v)), false);
-                        _message.ForeColor = Ui.Green;
+                        Meldung(L.F("Update auf Version {0} installiert.", Ui.ShortVersion(v)), InfoKind.Success);
                         Speicher.Protokoll("Update auf Version " + v + " installiert");
                         break;
                     case UpdateResult.Restored:
-                        Meldung(Texte.Get(TextId.PreviousRestored), false);
+                        Meldung(L.T("Vorherige Version wiederhergestellt."), InfoKind.Success);
                         Speicher.Protokoll("Nicht abgeschlossenes Update: vorherige Version wiederhergestellt");
                         break;
                     // Dateien fertig, aber der Dienst lief danach nicht an: nie als Erfolg melden (Meldung ohne Technik)
                     case UpdateResult.ServiceInstalled:
-                        Meldung(Texte.Get(TextId.UpdateInstalledServiceDown, Ui.ShortVersion(v)), true);
+                        Meldung(L.F("Update auf Version {0} installiert, aber der Dienst läuft nicht. Bitte den Dienst starten; Einzelheiten stehen im Fehlerprotokoll.", Ui.ShortVersion(v)), InfoKind.Error);
                         Speicher.Fehler("Update installiert, Dienst läuft nicht: " + result, null);
                         break;
                     case UpdateResult.ServiceRestored:
-                        Meldung(Texte.Get(TextId.RestoredServiceDown), true);
+                        Meldung(L.T("Vorherige Version wiederhergestellt, aber der Dienst läuft nicht. Bitte den Dienst starten; Einzelheiten stehen im Fehlerprotokoll."), InfoKind.Error);
                         Speicher.Fehler("Wiederherstellung abgeschlossen, Dienst läuft nicht: " + result, null);
                         break;
                     case UpdateResult.ServiceOld:
-                        Meldung(Texte.Get(TextId.NotInstalledServiceDown), true);
+                        Meldung(L.T("Update nicht installiert, und der Dienst läuft nicht. Bitte den Dienst starten; Einzelheiten stehen im Fehlerprotokoll."), InfoKind.Error);
                         Speicher.Fehler("Update nicht installiert, Dienst läuft nicht: " + result, null);
                         break;
                     case UpdateResult.Failed:
                         // Meldung ohne Technik und Pfade; Einzelheiten nur ins Fehlerprotokoll
-                        Meldung(Texte.Get(TextId.UpdateNotInstalled), true);
+                        Meldung(L.T("Update nicht installiert – die bisherige Version läuft weiter. Einzelheiten stehen im Fehlerprotokoll."), InfoKind.Error);
                         Speicher.Fehler("Update nicht installiert: " + result, null);
                         break;
                 }
@@ -1437,18 +1505,18 @@ namespace ITThemensammler
         private UpdateStatus UpdateState()
         {
             var letzte = UpdatePruefung.Letzte;
-            string last = letzte == DateTime.MinValue ? "" : Texte.Get(TextId.LastChecked, Texte.Datum(letzte.ToLocalTime()));
+            string last = letzte == DateTime.MinValue ? "" : L.F("Zuletzt geprüft {0}", L.Date(letzte.ToLocalTime()));
             if (_update != null && _update.Problem != null && _autoError == null) // ohne gültige Signatur: nur die Release-Seite
-                return new UpdateStatus(UpdateKind.Available, Texte.Get(TextId.VersionAvailable, Ui.ShortVersion(_update.Version)), _update.Problem) { More = _update.ProblemDetail };
+                return new UpdateStatus(UpdateKind.Available, L.F("Version {0} verfügbar", Ui.ShortVersion(_update.Version)), _update.Problem) { More = _update.ProblemDetail };
             if (_update != null)
-                return new UpdateStatus(UpdateKind.Available, Texte.Get(TextId.VersionAvailable, Ui.ShortVersion(_update.Version)), _autoError ?? last) { More = _autoErrorMore };
+                return new UpdateStatus(UpdateKind.Available, L.F("Version {0} verfügbar", Ui.ShortVersion(_update.Version)), _autoError ?? last) { More = _autoErrorMore };
             // noch nichts Fertiges veröffentlicht: neutral melden, das ist kein Fehler
-            if (_updateError == UpdateCheck.NoRelease) return new UpdateStatus(UpdateKind.Unknown, Texte.Get(TextId.PrereleasesOnly), Texte.Get(TextId.NoStableRelease));
-            if (_updateError != null) return new UpdateStatus(UpdateKind.Failed, Texte.Get(TextId.CheckFailed), _updateError) { More = _updateErrorMore };
+            if (_updateError == UpdateCheck.NoRelease) return new UpdateStatus(UpdateKind.Unknown, L.T("Nur Vorabversionen"), L.T("Noch keine fertige Version."));
+            if (_updateError != null) return new UpdateStatus(UpdateKind.Failed, L.T("Prüfung nicht möglich"), _updateError) { More = _updateErrorMore };
             // automatische Prüfung aus: das sagt die zweite Zeile, das Datum der letzten Prüfung steht im Tooltip
             bool aus = !UpdatePruefung.Auto;
-            if (letzte == DateTime.MinValue) return new UpdateStatus(UpdateKind.Unknown, Texte.Get(TextId.NotChecked), aus ? Texte.Get(TextId.AutoCheckOff) : "");
-            return new UpdateStatus(UpdateKind.Current, Texte.Get(TextId.UpToDate), aus ? Texte.Get(TextId.AutoCheckOff) : last) { Tip = aus ? last : null };
+            if (letzte == DateTime.MinValue) return new UpdateStatus(UpdateKind.Unknown, L.T("Noch nicht geprüft"), aus ? L.T("Automatische Prüfung aus") : "");
+            return new UpdateStatus(UpdateKind.Current, L.T("Aktuell"), aus ? L.T("Automatische Prüfung aus") : last) { Tip = aus ? last : null };
         }
 
         /// <summary>
@@ -1497,16 +1565,16 @@ namespace ITThemensammler
             show = show && _update != null;
             if (show)
             {
-                _updateBar.Hinweis(Texte.Get(TextId.UpdateAvailableInstalled, Ui.ShortVersion(_update.Version), Ui.DisplayVersion),
-                    Texte.Get(TextId.NewVersion, Ui.ShortVersion(_update.Version)), Texte.Get(TextId.InstalledVersion, Ui.DisplayVersion));
+                _updateBar.Hinweis(L.F("Neue Version {0} verfügbar – installiert ist {1}.", Ui.ShortVersion(_update.Version), Ui.DisplayVersion),
+                    L.F("Neue Version {0}", Ui.ShortVersion(_update.Version)), L.F("Installiert ist {0}", Ui.DisplayVersion));
                 string blocker = UpdateCheck.InstallBlocker();
                 // nicht abgeschlossenes Update: der Knopf bietet die Wiederherstellung an
                 bool offen = blocker == UpdateCheck.PendingText;
                 _updateBar.Install.Enabled = offen || (blocker == null && !string.IsNullOrEmpty(_update.ZipUrl));
-                _tip.SetToolTip(_updateBar.Install, offen ? Texte.Get(TextId.PendingClickRestores, blocker) : blocker ?? (_update.Problem != null ? _update.Problem + " " + _update.ProblemDetail :
-                    string.IsNullOrEmpty(_update.ZipUrl) ? Texte.Get(TextId.NoZip) :
-                    Texte.Get(TextId.UpdateButtonTip)));
-                _tip.SetToolTip(_updateBar, string.IsNullOrEmpty(_update.Notes) ? Texte.Get(TextId.ChangesOnReleasePage) : Texte.Get(TextId.ChangesTip, _update.Notes));
+                _tip.SetToolTip(_updateBar.Install, offen ? L.F("{0} Ein Klick stellt die vorherige Version wieder her.", blocker) : blocker ?? (_update.Problem != null ? _update.Problem + " " + _update.ProblemDetail :
+                    string.IsNullOrEmpty(_update.ZipUrl) ? L.T("Im Release ist keine passende ZIP-Datei.") :
+                    L.T("ZIP herunterladen, Verwaltungsfenster und Dienst kurz beenden, Programm und Liesmich ersetzen, alles neu starten.\r\nThemen, Einstellungen und Konten bleiben erhalten.")));
+                _tip.SetToolTip(_updateBar, string.IsNullOrEmpty(_update.Notes) ? L.T("Die Änderungen stehen auf der Release-Seite.") : L.F("Änderungen:\r\n{0}", _update.Notes));
             }
             if (show == _updateHost.Visible) return;
             _updateHost.Visible = show;
@@ -1548,7 +1616,7 @@ namespace ITThemensammler
             }
             var info = _update;
             bool dienst = DienstSteuerung.Zustand() != DienstZustand.NichtEingerichtet;
-            string text = Texte.Get(dienst ? TextId.ConfirmUpdateService : TextId.ConfirmUpdateWindow, Ui.AppName, Ui.ShortVersion(info.Version));
+            string text = L.F(dienst ? "{0} wird auf Version {1} aktualisiert. Dazu werden das Verwaltungsfenster und der Dienst kurz beendet – die Weboberfläche ist für einige Sekunden nicht erreichbar. Themen, Einstellungen und Konten bleiben erhalten.\r\n\r\nJetzt aktualisieren?" : "{0} wird auf Version {1} aktualisiert. Dazu wird das Verwaltungsfenster kurz beendet. Themen, Einstellungen und Konten bleiben erhalten.\r\n\r\nJetzt aktualisieren?", Ui.AppName, Ui.ShortVersion(info.Version));
             if (!silent && MessageBox.Show(this, text, Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             _installing = true;
             _autoError = null;
@@ -1557,8 +1625,8 @@ namespace ITThemensammler
             string barText = _updateBar.Text;
             try
             {
-                _updateBar.Text = Texte.Get(TextId.DownloadingVersion, Ui.ShortVersion(info.Version));
-                await UpdateCheck.Install(info, percent => BeginInvoke(new Action(() => _updateBar.Text = Texte.Get(TextId.DownloadingPercent, Ui.ShortVersion(info.Version), percent))));
+                _updateBar.Text = L.F("Lade Version {0} …", Ui.ShortVersion(info.Version));
+                await UpdateCheck.Install(info, percent => BeginInvoke(new Action(() => _updateBar.Text = L.F("Lade Version {0} … {1} %", Ui.ShortVersion(info.Version), percent))));
                 Speicher.Protokoll("Update auf Version " + info.Version + " wird installiert");
                 Close(); // das Skript wartet darauf, ersetzt die Dateien und startet neu
             }
@@ -1582,11 +1650,10 @@ namespace ITThemensammler
             }
         }
 
-        private void Meldung(string text, bool fehler)
+        /// <summary>Statuszeile über dem Footer; Erfolg verschwindet nach 5 s, Hinweise, Warnungen und Fehler bleiben.</summary>
+        private void Meldung(string text, InfoKind art)
         {
-            _message.Text = text;
-            _message.ForeColor = fehler ? Ui.Red : Ui.Muted;
-            _message.Visible = !string.IsNullOrEmpty(text);
+            _message.SetMessage(text, art);
         }
     }
 
@@ -1596,7 +1663,7 @@ namespace ITThemensammler
         private readonly float k;
         private readonly string _name;
         private readonly ModernTextBox _boxName, _pw1, _pw2;
-        private readonly Label _error;
+        private readonly InfoBar _error;
 
         public string KontoName { get; private set; }
 
@@ -1604,7 +1671,7 @@ namespace ITThemensammler
         {
             k = scale;
             _name = name;
-            Text = name == null ? Texte.Get(TextId.AddAdminAccount) : Texte.Get(TextId.ChangePassword);
+            Text = name == null ? L.T("Admin-Konto hinzufügen") : L.T("Kennwort ändern");
             Icon = Ui.WindowIcon();
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
@@ -1614,12 +1681,12 @@ namespace ITThemensammler
 
             var card = new CardPanel(k) { Location = new Point(S(20), S(20)), Size = new Size(W - S(40), S(200)) };
             int y = S(18), lx = S(20), fx = S(160), fw = W - S(40) - fx - S(20);
-            _boxName = Feld(card, Texte.Get(TextId.Name), lx, fx, fw, ref y, false);
-            _pw1 = Feld(card, Texte.Get(TextId.Password), lx, fx, fw, ref y, true);
-            _pw2 = Feld(card, Texte.Get(TextId.Repeat), lx, fx, fw, ref y, true);
+            _boxName = Feld(card, L.T("Name"), lx, fx, fw, ref y, false);
+            _pw1 = Feld(card, L.T("Kennwort"), lx, fx, fw, ref y, true);
+            _pw2 = Feld(card, L.T("Wiederholen", "Kennwort"), lx, fx, fw, ref y, true);
             var hint = new Label
             {
-                Text = Texte.Get(TextId.PasswordHint),
+                Text = L.T("Mindestens 8 Zeichen. Gespeichert wird nur ein Prüfwert, nicht das Kennwort."),
                 Location = new Point(lx, y + S(2)),
                 Size = new Size(W - S(40) - 2 * lx, S(22)),
                 ForeColor = Ui.Muted,
@@ -1636,11 +1703,11 @@ namespace ITThemensammler
             }
 
             int by = card.Bottom + S(16);
-            var save = new ModernButton(Texte.Get(TextId.Save), '\0', true, k);
-            var cancel = new ModernButton(Texte.Get(TextId.Cancel), '\0', false, k) { DialogResult = DialogResult.Cancel };
+            var save = new ModernButton(L.T("Speichern"), '\0', true, k);
+            var cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k) { DialogResult = DialogResult.Cancel };
             cancel.Location = new Point(W - S(20) - cancel.Width, by);
             save.Location = new Point(cancel.Left - S(10) - save.Width, by);
-            _error = new Label { ForeColor = Ui.Red, BackColor = Ui.Back, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, UseMnemonic = false };
+            _error = new InfoBar(k);
             _error.SetBounds(S(20), by, save.Left - S(32), save.Height);
             save.Click += (s, e) => Speichern();
             Controls.Add(_error);
@@ -1648,7 +1715,7 @@ namespace ITThemensammler
             Controls.Add(cancel);
             AcceptButton = save;
             CancelButton = cancel;
-            foreach (var b in new[] { _boxName, _pw1, _pw2 }) b.Box.TextChanged += (s, e) => _error.Text = "";
+            foreach (var b in new[] { _boxName, _pw1, _pw2 }) b.Box.TextChanged += (s, e) => _error.Clear();
 
             ClientSize = new Size(W, save.Bottom + S(20));
             Shown += (s, e) => { if (_name == null) _boxName.Box.Focus(); else _pw1.Box.Focus(); };
@@ -1672,12 +1739,12 @@ namespace ITThemensammler
         {
             string name = _boxName.Text.Trim();
             string fehler = Speicher.KontoFehler(name, _pw1.Text);
-            if (fehler == null && _pw1.Text != _pw2.Text) fehler = Texte.Get(TextId.PasswordsDiffer);
+            if (fehler == null && _pw1.Text != _pw2.Text) fehler = L.T("Die Kennwörter stimmen nicht überein.");
             if (fehler == null && _name == null && Speicher.EinstellungenLesen().konten.Any(x => string.Equals(x.name, name, StringComparison.OrdinalIgnoreCase)))
-                fehler = Texte.Get(TextId.AccountExists);
+                fehler = L.T("Ein Konto mit diesem Namen gibt es schon.");
             if (fehler != null)
             {
-                _error.Text = fehler;
+                _error.SetMessage(fehler, InfoKind.Error);
                 return;
             }
             try
@@ -1689,7 +1756,7 @@ namespace ITThemensammler
             }
             catch (Exception ex)
             {
-                _error.Text = ex.Message;
+                _error.SetMessage(ex.Message, InfoKind.Error);
             }
         }
     }

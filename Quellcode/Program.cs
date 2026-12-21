@@ -38,7 +38,7 @@ namespace ITThemensammler
             {
                 AppDomain.CurrentDomain.UnhandledException += (s, e) => Speicher.Fehler("Unerwarteter Fehler im Dienst", e.ExceptionObject as Exception);
                 Umzug.Daten(); // früherer Programmname: Daten in den neuen Ordner (vor dem ersten Zugriff)
-                Texte.AusEinstellungen(); // Sprache des Dienstes; die Weboberfläche wählt sie je Anfrage
+                SpracheAusEinstellungen(); // Sprache des Dienstes; die Weboberfläche wählt sie je Anfrage
                 ServiceBase.Run(new Dienst());
                 return 0;
             }
@@ -48,7 +48,7 @@ namespace ITThemensammler
 
             // Screenshots für GitHub aus Beispieldaten (Erstellen.bat fragt danach); echte Daten und Dienst bleiben unberührt.
             // Die Screenshots sind immer deutsch.
-            Texte.Festlegen(Sprache.DE);
+            L.Set("de");
             if (args.Length > 0 && string.Equals(args[0], "--screenshots", StringComparison.OrdinalIgnoreCase))
                 return Demo.RunScreenshots(args.Length > 1 ? args[1] : Path.Combine(Application.StartupPath, "Screenshots")) ? 0 : 1;
 
@@ -66,8 +66,8 @@ namespace ITThemensammler
             }
             if (!first)
             {
-                Texte.AusEinstellungen();
-                MessageBox.Show(Texte.Get(TextId.WindowAlreadyOpen), AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                SpracheAusEinstellungen();
+                MessageBox.Show(L.T("Das Verwaltungsfenster ist bereits geöffnet."), AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return 0;
             }
 
@@ -84,8 +84,8 @@ namespace ITThemensammler
             }
             catch (Exception ex)
             {
-                Texte.Festlegen(Texte.Aufloesen(Sprache.Auto));
-                MessageBox.Show(Texte.Get(TextId.DataFolderFailed, Speicher.Ordner, ex.Message), AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                L.Set(L.AutoSetting);
+                MessageBox.Show(L.F("Der Datenordner konnte nicht angelegt werden:\r\n{0}\r\n\r\n{1}\r\n\r\nBitte das Programm als Administrator starten.", Speicher.Ordner, ex.Message), AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
 
@@ -94,12 +94,21 @@ namespace ITThemensammler
             do
             {
                 MainForm.Neuaufbau = false;
-                Texte.AusEinstellungen();
+                SpracheAusEinstellungen();
                 Application.Run(new MainForm());
                 MainForm.AfterUpdate = false; // Ergebnis des Updates nur einmal melden
             } while (MainForm.Neuaufbau);
             GC.KeepAlive(_instance);
             return 0;
+        }
+
+        /// <summary>Sprache aus den Einstellungen (einstellungen.json, "sprache"); nicht lesbar = automatisch (Windows).</summary>
+        private static void SpracheAusEinstellungen()
+        {
+            string s = L.AutoSetting;
+            try { s = Speicher.EinstellungenLesen().sprache; }
+            catch { }
+            L.Set(s);
         }
 
         /// <summary>Unerwarteter Fehler: Details nach Fehler.log im Datenordner schreiben und kurz melden.</summary>
@@ -108,7 +117,7 @@ namespace ITThemensammler
             Speicher.Fehler("Unerwarteter Fehler im Verwaltungsfenster", ex);
             try
             {
-                MessageBox.Show(Texte.Get(TextId.UnexpectedError, ex == null ? Texte.Get(TextId.Unknown) : ex.Message, Path.Combine(Speicher.Ordner, "Fehler.log")), AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(L.F("Unerwarteter Fehler: {0}\r\n\r\nEinzelheiten stehen in\r\n{1}", ex == null ? L.T("unbekannt") : ex.Message, Path.Combine(Speicher.Ordner, "Fehler.log")), AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             catch { }
         }

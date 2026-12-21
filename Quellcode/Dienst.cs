@@ -41,12 +41,12 @@ namespace ITThemensammler
                 int port = _server.Port;
                 System.Threading.Tasks.Task.Run(() => DienstSteuerung.FirewallPruefenImDienst(port));
                 UpdatePruefung.DienstStarten(); // neue Version auf GitHub? (Hinweis in der Weboberfläche)
-                Ereignis.Schreiben(Ereignis.Gestartet, EventLogEntryType.Information, TextId.EvStarted, _server.Port, Ui.DisplayVersion);
+                Ereignis.Schreiben(Ereignis.Gestartet, EventLogEntryType.Information, "Dienst gestartet. Weboberfläche auf Port {0}, Version {1}.", _server.Port, Ui.DisplayVersion);
             }
             catch (Exception ex)
             {
                 Speicher.Fehler("Dienst: Webserver konnte nicht starten", ex);
-                Ereignis.Schreiben(Ereignis.Startfehler, EventLogEntryType.Error, TextId.EvStartFailed, ex.Message);
+                Ereignis.Schreiben(Ereignis.Startfehler, EventLogEntryType.Error, "Der Webserver konnte nicht starten: {0}", ex.Message);
                 throw; // Dienststatus "Fehler", Windows startet ihn laut Wiederherstellungsoptionen neu
             }
         }
@@ -66,7 +66,7 @@ namespace ITThemensammler
             HintergrundAbschliessen();
             UpdatePruefung.DienstBeenden();
             _server.Stoppen();
-            Ereignis.Schreiben(Ereignis.Beendet, EventLogEntryType.Information, TextId.EvStopped);
+            Ereignis.Schreiben(Ereignis.Beendet, EventLogEntryType.Information, "Dienst beendet.");
         }
 
         protected override void OnShutdown()
@@ -74,7 +74,7 @@ namespace ITThemensammler
             HintergrundAbschliessen();
             UpdatePruefung.DienstBeenden();
             _server.Stoppen();
-            Ereignis.Schreiben(Ereignis.Beendet, EventLogEntryType.Information, TextId.EvShutdown);
+            Ereignis.Schreiben(Ereignis.Beendet, EventLogEntryType.Information, "Dienst beendet (Windows fährt herunter).");
         }
     }
 
@@ -104,7 +104,7 @@ namespace ITThemensammler
             }
         }
 
-        public static void Schreiben(int id, EventLogEntryType typ, TextId text, params object[] args)
+        public static void Schreiben(int id, EventLogEntryType typ, string text, params object[] args)
         {
             try
             {
@@ -118,7 +118,7 @@ namespace ITThemensammler
                     }
                 }
                 if (!EventLog.SourceExists(Quelle)) EventLog.CreateEventSource(Quelle, "Application");
-                EventLog.WriteEntry(Quelle, Texte.Beide(text, args), typ, id);
+                EventLog.WriteEntry(Quelle, L.Both(text, args), typ, id);
             }
             catch { } // Ereignisanzeige nicht erreichbar: Fehler.log bleibt die Quelle
         }
@@ -236,16 +236,16 @@ namespace ITThemensammler
         /// <summary>Programm kopieren, Dienst anlegen (automatischer Start, Neustart bei Fehlern), Firewall freigeben und starten.</summary>
         public static void Einrichten(int port)
         {
-            if (Zustand() != DienstZustand.NichtEingerichtet) throw new InvalidOperationException(Texte.Get(TextId.ServiceAlreadyInstalled));
+            if (Zustand() != DienstZustand.NichtEingerichtet) throw new InvalidOperationException(L.T("Der Dienst ist bereits eingerichtet."));
             ProgrammKopieren();
             Sc("create " + Dienst.DienstName + " binPath= \"\\\"" + ProgrammPfad + "\\\" " + Dienst.Argument + "\" start= delayed-auto DisplayName= \"" + AppInfo.Name + "\"");
-            Sc("description " + Dienst.DienstName + " \"" + Texte.Get(TextId.ServiceDescription).Replace("\"", "") + "\"", true);
+            Sc("description " + Dienst.DienstName + " \"" + L.T("Weboberfläche zum Sammeln von IT-Themen für den Vor-Ort-Termin").Replace("\"", "") + "\"", true);
             Sc("failure " + Dienst.DienstName + " reset= 86400 actions= restart/60000/restart/60000/restart/300000", true);
             FirewallSetzen(port);
             Ereignis.QuelleAnlegen();
             Starten();
             Speicher.Protokoll("Dienst eingerichtet (" + ProgrammPfad + ")");
-            Ereignis.Schreiben(Ereignis.Eingerichtet, EventLogEntryType.Information, TextId.EvInstalled, ProgrammPfad, Ui.DisplayVersion);
+            Ereignis.Schreiben(Ereignis.Eingerichtet, EventLogEntryType.Information, "Dienst eingerichtet ({0}), Version {1}.", ProgrammPfad, Ui.DisplayVersion);
         }
 
         /// <summary>Neue Programmversion übernehmen: Dienst beenden, EXE ersetzen, wieder starten.</summary>
@@ -262,7 +262,7 @@ namespace ITThemensammler
             Ereignis.QuelleAnlegen();
             if (lief) Starten();
             Speicher.Protokoll("Dienst aktualisiert auf Version " + AppInfo.Version);
-            Ereignis.Schreiben(Ereignis.Aktualisiert, EventLogEntryType.Information, TextId.EvUpdated, Ui.DisplayVersion);
+            Ereignis.Schreiben(Ereignis.Aktualisiert, EventLogEntryType.Information, "Dienst aktualisiert auf Version {0}.", Ui.DisplayVersion);
         }
 
         /// <summary>Dienst, Firewall-Regel und HTTPS-Bindung entfernen. Die Daten im Datenordner bleiben erhalten.</summary>
@@ -293,7 +293,7 @@ namespace ITThemensammler
             }
             catch { }
             Speicher.Protokoll("Dienst entfernt");
-            Ereignis.Schreiben(Ereignis.Entfernt, EventLogEntryType.Information, TextId.EvRemoved);
+            Ereignis.Schreiben(Ereignis.Entfernt, EventLogEntryType.Information, "Dienst entfernt. Die Daten bleiben erhalten.");
         }
 
         public static void Starten()
@@ -340,10 +340,10 @@ namespace ITThemensammler
                     catch (IOException ex) { letzter = ex; System.Threading.Thread.Sleep(500); } // Dienst gibt die Datei gerade frei
                     catch (UnauthorizedAccessException ex) { letzter = ex; System.Threading.Thread.Sleep(500); }
                 }
-                if (letzter != null) throw new IOException(Texte.Get(TextId.CopyProgramFailed, ProgrammOrdner, letzter.Message), letzter);
+                if (letzter != null) throw new IOException(L.F("Die Programmdatei konnte nicht nach {0} kopiert werden: {1}", ProgrammOrdner, letzter.Message), letzter);
             }
             // Anleitung mitnehmen, deutsch und englisch (Info-Fenster › Anleitung)
-            foreach (string name in new[] { Texte.AnleitungDeutsch, Texte.AnleitungEnglisch })
+            foreach (string name in new[] { L.ManualGerman, L.ManualEnglish })
             {
                 string anleitung = Path.Combine(Path.GetDirectoryName(quelle), name);
                 try
@@ -463,15 +463,15 @@ namespace ITThemensammler
                     else if (string.Equals(name, FirewallRegelProxy, StringComparison.OrdinalIgnoreCase)) proxyRegeln.Add(r);
                 }
                 reparieren = true;
-                if (haupt.Count == 0) return Texte.Get(TextId.FwMissing);
+                if (haupt.Count == 0) return L.T("Die Firewall-Regel fehlt");
                 string problem = Gesamt(haupt, FirewallPorts(port, e), null);
                 if (problem == null && proxy)
                 {
-                    if (proxyRegeln.Count == 0) return Texte.Get(TextId.FwProxyMissing);
+                    if (proxyRegeln.Count == 0) return L.T("Die Firewall-Regel für den Anwendungsproxy fehlt");
                     problem = Gesamt(proxyRegeln, new[] { e.proxyPort }, proxyIps);
                 }
                 else if (problem == null && proxyRegeln.Count > 0)
-                    problem = "!" + Texte.Get(TextId.FwProxyLeftover);
+                    problem = "!" + L.T("Die Firewall-Regel für den Anwendungsproxy ist noch vorhanden, obwohl der Zugriff von außen aus ist");
                 if (problem == null) return null;
                 return problem.TrimStart('!');
             }
@@ -501,21 +501,21 @@ namespace ITThemensammler
         private static string RegelProblem(object r, int[] ports, List<string> erlaubteIps)
         {
             bool an = Lesen(r, "Enabled") is bool && (bool)Lesen(r, "Enabled");
-            if (!an || Zahl(Lesen(r, "Action")) != 1 || Zahl(Lesen(r, "Direction")) != 1) return Texte.Get(TextId.FwDisabled);
+            if (!an || Zahl(Lesen(r, "Action")) != 1 || Zahl(Lesen(r, "Direction")) != 1) return L.T("Die Firewall-Regel ist ausgeschaltet");
             string app = Convert.ToString(Lesen(r, "ApplicationName"), CultureInfo.InvariantCulture);
-            if (string.IsNullOrEmpty(app)) return "!" + Texte.Get(TextId.FwAllPrograms);
-            if (!string.Equals(app.Trim(), FwProgramm, StringComparison.OrdinalIgnoreCase)) return Texte.Get(TextId.FwNotWebServer);
+            if (string.IsNullOrEmpty(app)) return "!" + L.T("Die Firewall-Regel gilt für alle Programme");
+            if (!string.Equals(app.Trim(), FwProgramm, StringComparison.OrdinalIgnoreCase)) return L.T("Die Firewall-Regel gilt nicht für den Webserver von Windows (http.sys)");
             int protokoll = Zahl(Lesen(r, "Protocol"));
-            if (protokoll != FwTcp) return protokoll == 256 ? "!" + Texte.Get(TextId.FwAllProtocols) : Texte.Get(TextId.FwNotTcp);
+            if (protokoll != FwTcp) return protokoll == 256 ? "!" + L.T("Die Firewall-Regel gilt für alle Protokolle") : L.T("Die Firewall-Regel gilt nicht für TCP");
             string portProblem = PortProblem(Convert.ToString(Lesen(r, "LocalPorts"), CultureInfo.InvariantCulture), ports);
             if (portProblem != null) return portProblem;
-            if ((Zahl(Lesen(r, "Profiles")) & FwOeffentlich) != 0) return "!" + Texte.Get(TextId.FwPublic);
+            if ((Zahl(Lesen(r, "Profiles")) & FwOeffentlich) != 0) return "!" + L.T("Die Firewall-Regel gilt auch in öffentlichen Netzen");
             bool edge = false;
             try { object x = Lesen(r, "EdgeTraversal"); edge = x is bool && (bool)x; } catch { }
-            if (edge) return "!" + Texte.Get(TextId.FwEdge);
+            if (edge) return "!" + L.T("Die Firewall-Regel lässt Verbindungen über das Internet zu (Edge Traversal)");
             string remote = Convert.ToString(Lesen(r, "RemoteAddresses"), CultureInfo.InvariantCulture);
             if (erlaubteIps == null ? !NurLokal(remote) : !NurDiese(remote, erlaubteIps))
-                return "!" + (erlaubteIps == null ? Texte.Get(TextId.FwInternet) : Texte.Get(TextId.FwProxyNotOnly));
+                return "!" + (erlaubteIps == null ? L.T("Die Firewall-Regel gilt auch für Adressen aus dem Internet") : L.T("Die Firewall-Regel für den Anwendungsproxy gilt nicht nur für die Connector-Adressen"));
             return null;
         }
 
@@ -526,7 +526,7 @@ namespace ITThemensammler
         private static string PortProblem(string ports, int[] erwartet)
         {
             string alle = (ports ?? "").Trim();
-            if (alle == "*") return "!" + Texte.Get(TextId.FwAllPorts);
+            if (alle == "*") return "!" + L.T("Die Firewall-Regel gilt für alle Ports");
             var gefunden = new HashSet<int>();
             bool weitere = false;
             foreach (string roh in alle.Split(','))
@@ -548,8 +548,8 @@ namespace ITThemensammler
                 }
                 else weitere = true; // Schlüsselwörter (z. B. RPC) oder Unlesbares
             }
-            if (gefunden.Count < erwartet.Distinct().Count()) return Texte.Get(TextId.FwOtherPort);
-            if (weitere) return "!" + Texte.Get(TextId.FwMorePorts);
+            if (gefunden.Count < erwartet.Distinct().Count()) return L.T("Die Firewall-Regel gilt für einen anderen Port");
+            if (weitere) return "!" + L.T("Die Firewall-Regel gilt auch für weitere Ports");
             return null;
         }
 
@@ -669,7 +669,7 @@ namespace ITThemensammler
             {
                 bool reparieren;
                 string problem = Zustand() == DienstZustand.NichtEingerichtet ? null : FirewallProblem(port, out reparieren);
-                if (problem != null) teile.Add(Texte.Get(TextId.FwSaveFixes, problem));
+                if (problem != null) teile.Add(L.F("{0} – „Speichern“ legt sie neu an.", problem));
             }
             catch { }
             try
@@ -681,7 +681,7 @@ namespace ITThemensammler
                     int profile = Convert.ToInt32(typ.InvokeMember("CurrentProfileTypes", System.Reflection.BindingFlags.GetProperty, null, policy, null), CultureInfo.InvariantCulture);
                     // 1 = Domäne, 2 = Privat, 4 = Öffentlich
                     if ((profile & 3) == 0 && (profile & 4) != 0)
-                        teile.Add(Texte.Get(TextId.FwPublicNetwork));
+                        teile.Add(L.T("Das Netzwerk dieses Rechners ist als „Öffentlich“ eingestuft – die Firewall-Regel gilt nur für Domäne und privates Netz. Netzwerk in den Windows-Einstellungen auf „Privat“ stellen."));
                 }
             }
             catch { }
@@ -703,7 +703,7 @@ namespace ITThemensammler
                         if (name.Length > 0 && !namen.Contains(name)) namen.Add(name);
                     }
                     if (namen.Count > 0)
-                        teile.Add(Texte.Get(TextId.FwOtherProduct, string.Join(", ", namen.ToArray()), port.ToString(CultureInfo.InvariantCulture)));
+                        teile.Add(L.F("Zusätzlich ist {0} als Firewall aktiv – dort TCP-Port {1} eingehend freigeben.", string.Join(", ", namen.ToArray()), port.ToString(CultureInfo.InvariantCulture)));
                 }
             }
             catch { }
