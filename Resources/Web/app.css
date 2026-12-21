@@ -29,6 +29,8 @@
   --warn: #8a5200;
   --warn-hg: #fff4e0;
   --warn-rand: #f0c98a;
+  --ok: #0f7b0f;      /* Infozeile: Erfolg */
+  --orange: #ca5010;  /* Infozeile: Warnung */
   --schatten: 0 2px 4px rgba(0, 0, 0, .04), 0 0 1px rgba(0, 0, 0, .08);
   --radius: 8px;
   --radius-k: 4px;
@@ -60,6 +62,8 @@
     --warn: #fce100;
     --warn-hg: #3a2a0e;
     --warn-rand: #7a5a1e;
+    --ok: #6ccb5f;
+    --orange: #f7a54a;
     --schatten: 0 2px 4px rgba(0, 0, 0, .25);
   }
 }
@@ -131,10 +135,47 @@ textarea { resize: vertical; min-height: 64px; display: block; }
 .knopf.klein { min-height: 30px; padding: 4px 12px; font-size: 13px; }
 .knopf:disabled { opacity: .45; cursor: not-allowed; }
 .knopf:focus-visible, button:focus-visible { outline: 2px solid var(--akzent); outline-offset: 1px; }
-.meldung { font-size: 13.5px; color: var(--akzent); }
-.meldung.fehler { color: var(--fehler); }
+/* Meldungen nach einer Aktion im Aussehen der Infozeile im Fenster (Globale Richtlinien › Info- und Statuszeilen ›
+   Weboberflächen und Handy-Seiten; Referenz IT-Themensammler 1.52): Symbol links, Fläche 8 % und Rand 28 % der
+   Statusfarbe, Ecken 4 px, einzeilig mit „…“ (ganzer Text im Tooltip). Erfolg grün (Standard), .laufend Akzentfarbe (Hinweis),
+   .achtung orange, .fehler rot. Ohne Text unsichtbar. Feste Hinweiskästen sind keine .meldung. */
+.meldung {
+  --farbe: var(--ok);
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='none' stroke='%23000' stroke-width='1.3'/%3E%3Cpath d='M4.8 8.2l2.1 2.1 4.3-4.5' fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  display: none;
+  max-width: 100%;
+  padding: 5px 10px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--farbe) 28%, transparent);
+  background: color-mix(in srgb, var(--farbe) 8%, transparent);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+.meldung:not(:empty) { display: inline-block; }
+.meldung::before {
+  content: "";
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  vertical-align: -3px;
+  background: var(--farbe);
+  -webkit-mask: var(--symbol) center / contain no-repeat;
+  mask: var(--symbol) center / contain no-repeat;
+}
+.meldung.laufend { --farbe: var(--akzent); --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='none' stroke='%23000' stroke-width='1.3'/%3E%3Cpath d='M8 7v4.5' stroke='%23000' stroke-width='1.4' stroke-linecap='round'/%3E%3Ccircle cx='8' cy='4.8' r='.9'/%3E%3C/svg%3E"); }
+.meldung.achtung { --farbe: var(--orange); --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.6L15 14H1z' fill='none' stroke='%23000' stroke-width='1.3' stroke-linejoin='round'/%3E%3Cpath d='M8 6v4' stroke='%23000' stroke-width='1.4' stroke-linecap='round'/%3E%3Ccircle cx='8' cy='12' r='.85'/%3E%3C/svg%3E"); }
+.meldung.fehler { --farbe: var(--fehler); --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='none' stroke='%23000' stroke-width='1.3'/%3E%3Cpath d='M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8' stroke='%23000' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E"); }
 .meldung.links { margin: 10px 0 0; }
+.meldung.links:not(:empty) { display: block; width: fit-content; }
 .meldung.block { display: block; min-height: 20px; margin-bottom: 6px; }
+.meldung.block:empty { border-color: transparent; background: none; padding: 0; }
+.meldung.block:empty::before { display: none; }
 .hinweis { background: var(--warn-hg); border: 1px solid var(--warn-rand); border-left: 5px solid #e39a1f; border-radius: var(--radius);
   padding: 10px 16px; margin: -2px 0 16px; color: var(--warn); }
 /* "Schnellstmöglich/Ticket" gewählt: Hinweis hervorheben (Eintragen ist dann gesperrt) */

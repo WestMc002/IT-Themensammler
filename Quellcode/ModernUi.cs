@@ -470,17 +470,40 @@ namespace ITThemensammler
         }
     }
 
-    /// <summary>Runder Knopf mit Symbol. Primary = Akzentfarbe ausgefüllt, sonst weiß mit Rahmen.</summary>
+    /// <summary>Knopfart nach „Einstellungsseiten › Knopfgröße und Aussehen“.</summary>
+    internal enum KnopfArt
+    {
+        /// <summary>Knopfpaare unter Karten und in Dialogen, Knopfleisten: 36 hoch, mindestens 120 breit, 16 Rand, 10,5 pt.</summary>
+        Fuss,
+        /// <summary>Knöpfe in einer Kartenzeile, Hinweisleiste und Info-Fenster: 32 hoch, mindestens 96 breit, 12 Rand, 10 pt.</summary>
+        Zeile,
+        /// <summary>Symbolknopf ohne Text: quadratisch (in Listenzeilen 32 × 32), Name im Tooltip.</summary>
+        Symbol
+    }
+
+    /// <summary>
+    /// Knopf nach „Einstellungsseiten › Knopfgröße und Aussehen“ (Referenz Monitor Dimmer 2.108, RDP Pilot 1.81):
+    /// Primärknopf in der Windows-Akzentfarbe mit weißem Text, sonst weiß (dunkel: Kartenfarbe) mit dünnem Rand, Ecken 4.
+    /// Text Segoe UI Variable Text halbfett, Symbol 16 × 16 (Segoe Fluent Icons 12 pt in ein Feld von 16 × 16 gezeichnet,
+    /// senkrecht auf der Knopfmitte), 8 Abstand zum Text, Symbol und Text zusammen mittig. Löschen mit rotem Symbol.
+    /// DropDown: als Auswahlfeld (Text links, Pfeil rechts).
+    /// </summary>
     internal sealed class ModernButton : Button
     {
         private readonly float k;
         private bool _hover, _down;
+        private KnopfArt _art = KnopfArt.Fuss;
         public bool Primary;
         public char Glyph;
-        /// <summary>Feste Höhe in Einheiten (Standard 40, in Listenzeilen kleiner).</summary>
+        /// <summary>Höhe in Einheiten nur für Auswahlfelder (DropDown); Knöpfe richten sich nach der Art.</summary>
         public int HeightUnits = 40;
+        private bool _dropDown;
+        private int _fixedWidth;
+
         /// <summary>Als Auswahlfeld zeichnen: Text links, Pfeil nach unten rechts (wie eine Auswahlliste in Windows 11).</summary>
-        public bool DropDown;
+        public bool DropDown { get { return _dropDown; } set { _dropDown = value; if (k > 0) UpdateSize(); } }
+
+        private static Font _fuss, _zeile;
 
         public ModernButton(string text, char glyph, bool primary, float scale)
         {
@@ -491,24 +514,73 @@ namespace ITThemensammler
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
             FlatStyle = FlatStyle.Flat;
             FlatAppearance.BorderSize = 0;
-            Font = new Font("Segoe UI Semibold", 9.5f);
+            Font = FussFont;
             Cursor = Cursors.Hand;
             Margin = new Padding(0, 0, (int)(10 * k), 0);
             AutoSize = false;
             UpdateSize();
         }
 
+        private static Font Pick(float size)
+        {
+            foreach (string name in new[] { "Segoe UI Variable Text Semibold", "Segoe UI Semibold" })
+            {
+                var f = new Font(name, size);
+                if (string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)) return f;
+                f.Dispose();
+            }
+            return new Font("Segoe UI", size, FontStyle.Bold);
+        }
+
+        private static Font FussFont { get { return _fuss ?? (_fuss = Pick(10.5f)); } }
+        private static Font ZeileFont { get { return _zeile ?? (_zeile = Pick(10f)); } }
+
+        /// <summary>Art des Knopfs (Größe, Rand, Schrift).</summary>
+        public KnopfArt Art
+        {
+            get { return _art; }
+            set
+            {
+                _art = value;
+                Font = value == KnopfArt.Zeile ? ZeileFont : FussFont;
+                UpdateSize();
+                Invalidate();
+            }
+        }
+
         /// <summary>Feste Breite in Pixeln (0 = nach dem Text). Für Auswahlfelder und Knöpfe mit wechselndem Text.</summary>
-        public int FixedWidth { get; set; }
+        public int FixedWidth { get { return _fixedWidth; } set { _fixedWidth = value; if (k > 0) UpdateSize(); } }
         /// <summary>Symbol und Text links statt mittig (bei FixedWidth: Symbole mehrerer Knöpfe stehen untereinander).</summary>
         public bool AlignLeft { get; set; }
 
+        /// <summary>Knopfpaare gleich breit: bei längerem Text alle so breit wie der breiteste.</summary>
+        public static void SameWidth(params ModernButton[] buttons)
+        {
+            int w = 0;
+            foreach (var b in buttons) w = Math.Max(w, b.Width);
+            foreach (var b in buttons) b.Width = w;
+        }
+
+        private int S(float v) { return (int)Math.Round(v * k); }
+
+        private bool HatSymbol { get { return Glyph != '\0' && MenuHelper.IconFont().Length > 0; } }
+
         public void UpdateSize()
         {
-            int tw = string.IsNullOrEmpty(Text) ? 0 : TextRenderer.MeasureText(Text, Font).Width;
-            int icon = Glyph == '\0' ? 0 : (int)((string.IsNullOrEmpty(Text) ? 16 : 26) * k);
-            int pad = (int)((string.IsNullOrEmpty(Text) ? 24 : 36) * k);
-            Size = new Size(FixedWidth > 0 ? FixedWidth : tw + icon + pad, (int)(HeightUnits * k));
+            if (DropDown)
+            {
+                Size = new Size(FixedWidth > 0 ? FixedWidth : TextRenderer.MeasureText(Text, Font).Width + S(48), S(HeightUnits));
+                return;
+            }
+            int h = S(_art == KnopfArt.Fuss ? 36 : 32);
+            if (_art == KnopfArt.Symbol || string.IsNullOrEmpty(Text))
+            {
+                Size = new Size(FixedWidth > 0 ? FixedWidth : h, h);
+                return;
+            }
+            int tw = TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
+            int w = tw + 2 * S(_art == KnopfArt.Fuss ? 16 : 12) + (HatSymbol ? S(16) + S(8) : 0);
+            Size = new Size(FixedWidth > 0 ? FixedWidth : Math.Max(w, S(_art == KnopfArt.Fuss ? 120 : 96)), h);
         }
 
         protected override void OnTextChanged(EventArgs e)
@@ -525,10 +597,32 @@ namespace ITThemensammler
         protected override void OnMouseUp(MouseEventArgs e) { _down = false; Invalidate(); base.OnMouseUp(e); }
         protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
 
+        /// <summary>Symbol in ein Feld von 16 × 16 × Skalierung zeichnen (Schrift 12 pt = 16 px bei 100 %), Feld mittig in box.</summary>
+        private void SymbolZeichnen(Graphics g, Color color, RectangleF box)
+        {
+            string name = MenuHelper.IconFont();
+            if (name.Length == 0) return;
+            using (var family = new FontFamily(name))
+            using (var path = new GraphicsPath())
+            using (var brush = new SolidBrush(color))
+            {
+                float size = 16f * k, em = family.GetEmHeight(FontStyle.Regular), ascent = family.GetCellAscent(FontStyle.Regular);
+                float x = box.X + (box.Width - size) / 2f, top = box.Y + (box.Height - size) / 2f;
+                // Oberkante des Symbolfelds = Grundlinie − Schriftgröße; Grundlinie = Zeilenanfang + Oberlänge
+                float y = top - (ascent - em) / em * size;
+                path.AddString(Glyph.ToString(), family, (int)FontStyle.Regular, size, new PointF(x, y), StringFormat.GenericTypographic);
+                var mode = g.SmoothingMode;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.FillPath(brush, path);
+                g.SmoothingMode = mode;
+            }
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.Clear(Parent != null ? Parent.BackColor : Ui.Back);
+            Color back = Parent != null ? Parent.BackColor : Ui.Back;
+            g.Clear(back);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
             Color fill, text, border;
@@ -563,23 +657,23 @@ namespace ITThemensammler
                 }
                 return;
             }
-            int tw = string.IsNullOrEmpty(Text) ? 0 : TextRenderer.MeasureText(Text, Font).Width;
-            int icon = Glyph == '\0' ? 0 : (int)((string.IsNullOrEmpty(Text) ? 16 : 26) * k);
-            int x = AlignLeft ? (int)(18 * k) : (Width - tw - icon) / 2;
-            if (Glyph != '\0')
+            // Löschen: Symbol rot (nicht auf blauem Grund)
+            Color symbol = Glyph == MenuHelper.Delete && !(Primary && Enabled) && Enabled ? Ui.Red : text;
+            var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
+            if (string.IsNullOrEmpty(Text) || _art == KnopfArt.Symbol)
             {
-                int gs = (int)(16 * k);
-                var img = MenuHelper.Glyph(Glyph, text, gs);
-                if (img != null)
-                {
-                    g.DrawImage(img, x, (Height - gs) / 2, gs, gs);
-                    img.Dispose();
-                }
-                x += icon;
+                if (HatSymbol) SymbolZeichnen(g, symbol, new RectangleF(0, 0, Width, Height));
+                return;
             }
-            if (tw > 0)
-                TextRenderer.DrawText(g, Text, Font, new Rectangle(x, 0, tw + 2, Height), text,
-                    TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+            int tw = TextRenderer.MeasureText(Text, Font, Size.Empty, flags).Width;
+            int icon = HatSymbol ? S(16) : 0, gap = HatSymbol ? S(8) : 0;
+            int x = AlignLeft ? S(_art == KnopfArt.Fuss ? 16 : 12) : (Width - tw - icon - gap) / 2;
+            if (HatSymbol)
+            {
+                SymbolZeichnen(g, symbol, new RectangleF(x, 0, icon, Height));
+                x += icon + gap;
+            }
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(x, 0, tw + S(4), Height), text, flags);
         }
     }
 
@@ -1230,7 +1324,8 @@ namespace ITThemensammler
                 else MessageBox.Show(this, L.F("{0} wurde im Programmordner nicht gefunden.", Path.GetFileName(p)), Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
             var close = new ModernButton(L.T("Schließen"), '\0', true, k) { DialogResult = DialogResult.Cancel };
-            int gap = S(14);
+            ModernButton.SameWidth(manual, close);
+            int gap = S(10);
             int total = manual.Width + close.Width + gap;
             int bx = (W - total) / 2;
             manual.Location = new Point(bx, y);
@@ -1324,15 +1419,14 @@ namespace ITThemensammler
             more.Click += (s, e) => { if (expand != null) expand(!moreFrame.Visible); };
             card.Controls.Add(more);
 
-            var check = new ModernButton(L.T("Jetzt prüfen"), MenuHelper.Refresh, false, k);
-            var install = new ModernButton(L.T("Aktualisieren"), MenuHelper.Download, true, k);
-            var page = new ModernButton(L.T("Release-Seite"), MenuHelper.Link, false, k);
+            // Knöpfe wie in einer Kartenzeile (32 hoch, mindestens 96, „Knopfgröße und Aussehen“ 6.)
+            var check = new ModernButton(L.T("Jetzt prüfen"), MenuHelper.Refresh, false, k) { Art = KnopfArt.Zeile };
+            var install = new ModernButton(L.T("Aktualisieren"), MenuHelper.Download, true, k) { Art = KnopfArt.Zeile };
+            var page = new ModernButton(L.T("Release-Seite"), MenuHelper.Link, false, k) { Art = KnopfArt.Zeile };
             var tip = new ModernToolTip();
             tip.SetToolTip(install, L.T("Verwaltungsfenster beenden, Programm und Dienst auf die neue Version aktualisieren und neu starten"));
             foreach (var b in new[] { check, install, page })
             {
-                b.HeightUnits = 30;
-                b.UpdateSize();
                 // rechtsbündig mit dem Schalter darunter, Oberkante auf Höhe der Großbuchstaben, neben beiden Textzeilen
                 b.Location = new Point(right - S(2) - b.Width, uy + S(8));
                 card.Controls.Add(b);

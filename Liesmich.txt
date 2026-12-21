@@ -369,6 +369,15 @@ aktualisieren". Das ZIP enthält dafür im Ordner "Update-von-1.22" eine Kopie
 der EXE unter dem früheren Namen (nur für das Update älterer Versionen).
 
 Versionen
+1.52  Knöpfe einheitlich: "Abbrechen"/"Speichern" und die übrigen Knopfpaare
+      gleich groß (36 hoch, mindestens 120 breit), "Speichern" mit
+      Diskette; Knöpfe in den Einstellungszeilen, im Info-Fenster und in
+      der Hinweisleiste 32 hoch; "Konto löschen" als Symbolknopf mit rotem
+      Papierkorb; Starten mit Wiedergabe-Symbol. Im Dialog "Konto" steht
+      "Abbrechen" jetzt links von "Speichern" wie im Hauptfenster.
+      Weboberfläche: Meldungen nach einer Aktion ("Eingetragen",
+      "Gespeichert", Fehler) im Aussehen der Infozeile mit Symbol;
+      Erfolgsmeldungen verschwinden nach 5 Sekunden, ganzer Text im Tooltip
 1.51  Verwaltungsfenster: auch in der Breite veränderbar und maximierbar; ab
       etwa 900 Pixel Inhaltsbreite stehen die Karten in zwei Spalten. Das
       Fenster merkt sich Größe, "maximiert" und Bildschirm. Meldungen

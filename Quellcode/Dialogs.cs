@@ -115,17 +115,17 @@ namespace ITThemensammler
             for (int i = 0; i < spec.Count; i++)
             {
                 var b = new ModernButton(spec[i].Key, '\0', i == index, k) { DialogResult = spec[i].Value, Margin = Padding.Empty };
-                b.UpdateSize();
                 b.Click += (s, e) => _pressed = true;
-                if (b.Width < S(110)) b.Width = S(110);
                 list.Add(b);
             }
+            // „Knopfgröße und Aussehen“ 2.: wie die Fußknöpfe 120 × 36, ohne Symbol, alle gleich breit, 10 Abstand
+            ModernButton.SameWidth(list.ToArray());
             int x = W - pad;
             for (int i = list.Count - 1; i >= 0; i--)
             {
                 x -= list[i].Width;
                 list[i].Location = new Point(x, y);
-                x -= S(8);
+                x -= S(10);
                 Controls.Add(list[i]);
             }
             AcceptButton = list[index];

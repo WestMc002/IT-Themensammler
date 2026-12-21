@@ -341,6 +341,10 @@ namespace ITThemensammler
         public const char Pin = '\uE718';
         public const char Unpin = '\uE77A';
         public const char ResetSize = '\uE73F';
+        // Knopfsymbole nach „Knopfgröße und Aussehen“: Starten (Wiedergabe), Exportieren, Wiederherstellen/Standard
+        public const char Play = '\uE768';
+        public const char Export = '\uE898';
+        public const char Undo = '\uE7A7';
 
         internal static string IconFont()
         {

@@ -155,11 +155,11 @@ namespace ITThemensammler
             _serviceLink.LinkClicked += (s, e) => Ui.Open(_serviceLink.Text);
             _serviceDetail = new Label { Location = new Point(S(48), S(76)), ForeColor = Ui.Muted, BackColor = Ui.Card, AutoEllipsis = true, UseMnemonic = false };
             _btnInstall = new ModernButton(L.T("Dienst einrichten"), MenuHelper.Download, true, k);
-            _btnStart = new ModernButton(L.T("Starten"), MenuHelper.Power, true, k);
+            _btnStart = new ModernButton(L.T("Starten"), MenuHelper.Play, true, k);
             _btnStop = new ModernButton(L.T("Beenden"), MenuHelper.Power, false, k);
-            _btnUpdate = new ModernButton(L.T("Dienst aktualisieren"), MenuHelper.Sync, true, k);
+            _btnUpdate = new ModernButton(L.T("Dienst aktualisieren"), MenuHelper.Download, true, k);
             _btnRemove = new ModernButton(L.T("Entfernen"), MenuHelper.Delete, false, k);
-            _btnTest = new ModernButton(L.T("Testweise starten"), MenuHelper.Power, false, k);
+            _btnTest = new ModernButton(L.T("Testweise starten"), MenuHelper.Play, false, k);
             _btnBrowser = new ModernButton(L.T("Im Browser öffnen"), MenuHelper.Link, false, k);
             _btnInstall.Click += (s, e) => Ausfuehren(L.T("Dienst wird eingerichtet …"), () =>
             {
@@ -200,7 +200,7 @@ namespace ITThemensammler
             _zertKnopf.UpdateSize();
             _zertKnopf.Click += (s, e) => ZertifikatMenue();
             _zertZeile = AddRow(_cardServer, L.T("Zertifikat"), L.T("Nur mit HTTPS."), _zertKnopf);
-            _zertExport = new ModernButton(L.T("Exportieren"), MenuHelper.Save, false, k);
+            _zertExport = new ModernButton(L.T("Exportieren"), MenuHelper.Export, false, k) { Art = KnopfArt.Zeile };
             _zertExport.Click += (s, e) => ZertifikatExportieren();
             AddRow(_cardServer, L.T("Zertifikat exportieren"), L.T("Als .cer-Datei ohne privaten Schlüssel, z. B. für die Gruppenrichtlinie „Vertrauenswürdige Stammzertifizierungsstellen“."), _zertExport);
             // Hinweis zur Firewall (Netz „Öffentlich“, weitere Firewall), nur wenn es einen gibt
@@ -235,8 +235,9 @@ namespace ITThemensammler
             foreach (Control c in new Control[] { _proxyPort, _proxyIps, _kopfUpn, _kopfName }) _cardProxy.Controls.Add(c);
             _tip.SetToolTip(_proxyIps, L.T("Interne IP-Adresse(n) des Servers bzw. der Server mit dem Microsoft Entra Private Network Connector"));
 
-            _save = new ModernButton(L.T("Speichern"), '\0', true, k);
+            _save = new ModernButton(L.T("Speichern"), MenuHelper.Save, true, k);
             _cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k);
+            ModernButton.SameWidth(_cancel, _save);
             _save.Click += (s, e) => Speichern();
             _cancel.Click += (s, e) => EinstellungenLaden();
             // Zeile links neben „Abbrechen“/„Speichern“: Prüffehler und Ergebnis des Speicherns („Info- und Statuszeilen“)
@@ -244,14 +245,14 @@ namespace ITThemensammler
 
             // ---------- Karte Admin-Konten ----------
             _cardAccounts = new CardPanel(k) { Title = L.T("Admin-Konten") };
-            _btnAddAccount = new ModernButton(L.T("Konto hinzufügen"), MenuHelper.Add, false, k) { HeightUnits = 32 };
+            _btnAddAccount = new ModernButton(L.T("Konto hinzufügen"), MenuHelper.Add, false, k) { Art = KnopfArt.Zeile };
             _btnAddAccount.UpdateSize();
             _btnAddAccount.Click += (s, e) => KontoBearbeiten(null);
             _cardAccounts.Controls.Add(_btnAddAccount);
 
             // ---------- Karte Fenster ----------
             _cardWindow = new CardPanel(k) { Title = L.T("Fenster") };
-            var resetSize = new ModernButton(L.T("Wiederherstellen"), MenuHelper.ResetSize, false, k);
+            var resetSize = new ModernButton(L.T("Wiederherstellen"), MenuHelper.Undo, false, k) { Art = KnopfArt.Zeile };
             resetSize.Click += (s, e) => Standardgroesse();
             AddRow(_cardWindow, L.T("Standardgröße wiederherstellen"), L.T("Setzt die Größe dieses Fensters zurück und zeigt es mittig auf dem Bildschirm."), resetSize);
 
@@ -268,10 +269,10 @@ namespace ITThemensammler
             _cardData = new CardPanel(k) { Title = L.T("Sichern und Wiederherstellen") };
             _dataInfo = new Label { Location = new Point(S(20), S(48)), ForeColor = Ui.Text, BackColor = Ui.Card, AutoEllipsis = true, UseMnemonic = false };
             _cardData.Controls.Add(_dataInfo);
-            var openFolder = new ModernButton(L.T("Öffnen"), MenuHelper.Folder, false, k);
+            var openFolder = new ModernButton(L.T("Öffnen"), MenuHelper.Folder, false, k) { Art = KnopfArt.Zeile };
             openFolder.Click += (s, e) => Ui.Open(Speicher.Ordner);
             AddRow(_cardData, L.T("Datenordner öffnen"), L.T("Ordner mit Daten, Einstellungen, Protokoll und den täglichen Sicherungen."), openFolder);
-            var import = new ModernButton(L.T("Übernehmen …"), MenuHelper.Open, false, k);
+            var import = new ModernButton(L.T("Übernehmen …"), MenuHelper.Download, false, k) { Art = KnopfArt.Zeile };
             import.Click += (s, e) => Importieren();
             AddRow(_cardData, L.T("Daten übernehmen …").TrimEnd(' ', '…'), L.T("Themen und Stammdaten aus der bisherigen Excel-Liste (.xlsm) oder aus einer daten.json übernehmen") + ".", import);
 
@@ -1256,10 +1257,10 @@ namespace ITThemensammler
                 string seit = Datum(konto.erstellt);
                 var info = new Label { Text = seit.Length > 0 ? L.F("angelegt am {0}", seit) : "", AutoSize = true, ForeColor = Ui.Muted, BackColor = Ui.Card, UseMnemonic = false };
                 string pwText = L.T("Kennwort ändern");
-                var pw = new ModernButton(pwText, MenuHelper.Edit, false, k) { HeightUnits = 32 };
+                var pw = new ModernButton(pwText, MenuHelper.Edit, false, k) { Art = KnopfArt.Zeile };
                 pw.UpdateSize();
                 int pwVoll = pw.Width;
-                var del = new ModernButton("", MenuHelper.Delete, false, k) { HeightUnits = 32 };
+                var del = new ModernButton("", MenuHelper.Delete, false, k) { Art = KnopfArt.Symbol };
                 del.UpdateSize();
                 _tip.SetToolTip(del, L.T("Konto löschen"));
                 pw.Click += (s, e) => KontoBearbeiten(name);
@@ -1703,12 +1704,14 @@ namespace ITThemensammler
             }
 
             int by = card.Bottom + S(16);
-            var save = new ModernButton(L.T("Speichern"), '\0', true, k);
+            var save = new ModernButton(L.T("Speichern"), MenuHelper.Save, true, k);
             var cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k) { DialogResult = DialogResult.Cancel };
-            cancel.Location = new Point(W - S(20) - cancel.Width, by);
-            save.Location = new Point(cancel.Left - S(10) - save.Width, by);
+            ModernButton.SameWidth(cancel, save);
+            // wie im Hauptfenster: „Abbrechen“ links, „Speichern“ (Primärknopf) ganz rechts, davor die Infozeile
+            save.Location = new Point(W - S(20) - save.Width, by);
+            cancel.Location = new Point(save.Left - S(10) - cancel.Width, by);
             _error = new InfoBar(k);
-            _error.SetBounds(S(20), by, save.Left - S(32), save.Height);
+            _error.SetBounds(S(20), by, cancel.Left - S(32), save.Height);
             save.Click += (s, e) => Speichern();
             Controls.Add(_error);
             Controls.Add(save);

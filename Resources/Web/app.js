@@ -626,12 +626,14 @@ function pruefeEintrag(e) {
   if (!e.problem) throw new Error(tx("describeProblem"));
   return e;
 }
-// Erfolgsmeldungen verschwinden nach 5 Sekunden, Fehler und laufende Vorgänge („bleibt“) bleiben stehen
-// (Globale Richtlinien › Info- und Statuszeilen)
+// Meldung im Aussehen der Infozeile (app.css .meldung): Erfolg grün und nach 5 Sekunden weg; Fehler rot und
+// laufende Vorgänge („bleibt“, Hinweis) bleiben stehen (Globale Richtlinien › Info- und Statuszeilen)
 function setzeMeldung(el, text, fehler, bleibt) {
   if (el._ausblenden) { clearTimeout(el._ausblenden); el._ausblenden = null; }
   el.textContent = text;
+  el.title = text || ""; // einzeilig mit „…“, der ganze Text im Tooltip
   el.classList.toggle("fehler", !!fehler);
+  el.classList.toggle("laufend", !fehler && !!bleibt); // laufender Vorgang: Hinweis in Akzentfarbe
   if (text && !fehler && !bleibt) {
     el._ausblenden = setTimeout(function () {
       el._ausblenden = null;

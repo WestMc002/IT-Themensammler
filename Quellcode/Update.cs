@@ -2221,8 +2221,7 @@ if (-not $noRestart -and -not (Test-OldInstance)) { Start-Process -FilePath $Exe
             Later = new ModernButton(L.T("Später"), '\0', false, k) { Margin = Padding.Empty };
             foreach (var b in new[] { Install, Page, Later })
             {
-                b.HeightUnits = 32;
-                b.UpdateSize();
+                b.Art = KnopfArt.Zeile;
                 Controls.Add(b);
             }
         }
@@ -2266,7 +2265,7 @@ if (-not $noRestart -and -not (Test-OldInstance)) { Start-Process -FilePath $Exe
             {
                 x -= b.Width;
                 b.Location = new Point(x, (Height - b.Height) / 2);
-                x -= (int)(8 * k);
+                x -= (int)(10 * k);
             }
         }
 
