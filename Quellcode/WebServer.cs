@@ -58,6 +58,33 @@ namespace ITThemensammler
             return ctx.Request.IsSecureConnection || ViaProxy(ctx) ? DateTime.MaxValue : DateTime.UtcNow.AddHours(HttpHoechstStunden);
         }
         private const string MitarbeiterCookie = "ITS-Mitarbeiter";
+
+        /// <summary>Übertragungsweg einer Anfrage bzw. der Weg, über den eine Anmeldung vergeben wurde.</summary>
+        private enum Weg { Http, Https, Proxy }
+
+        /// <summary>Tatsächlicher Weg dieser Anfrage (nicht die Einstellung). Anmeldungen gelten nur auf dem Weg, auf dem sie vergeben wurden.</summary>
+        private Weg WegVon(HttpListenerContext ctx)
+        {
+            return ctx.Request.IsSecureConnection ? Weg.Https : ViaProxy(ctx) ? Weg.Proxy : Weg.Http;
+        }
+
+        /// <summary>
+        /// Cookies über HTTPS tragen einen eigenen Namen (__Host-, nur mit Secure): Eine Seite über HTTP kann sie nicht setzen,
+        /// und ein noch vorhandenes HTTPS-Cookie verhindert keine Anmeldung über HTTP (der Browser überschreibt es dort nicht).
+        /// </summary>
+        private static string CookieFuer(HttpListenerContext ctx, string name)
+        {
+            return ctx.Request.IsSecureConnection ? "__Host-" + name : name;
+        }
+
+        /// <summary>Alle über HTTP vergebenen Anmeldungen widerrufen (HTTPS ist eingeschaltet).</summary>
+        private void HttpAnmeldungenWiderrufen()
+        {
+            lock (_sitzungen)
+                foreach (var alt in _sitzungen.Where(p => p.Value.Weg == Weg.Http).Select(p => p.Key).ToList()) _sitzungen.Remove(alt);
+            lock (_mitarbeiter)
+                foreach (var alt in _mitarbeiter.Where(p => p.Value.Weg == Weg.Http).Select(p => p.Key).ToList()) _mitarbeiter.Remove(alt);
+        }
         /// <summary>Pfad mit Windows-Anmeldung (Kerberos/NTLM). Alles andere bleibt ohne Windows-Anmeldung.</summary>
         private const string DomaenePfad = "/api/domaene";
         private const int MitarbeiterStunden = 10;
@@ -86,6 +113,8 @@ namespace ITThemensammler
         {
             /// <summary>Spätestes Ende unabhängig von der Nutzung (über HTTP 12 Stunden, sonst unbegrenzt).</summary>
             public DateTime Hoechstens = DateTime.MaxValue;
+            /// <summary>Weg der Anmeldung: gilt nur für Anfragen auf demselben Weg.</summary>
+            public Weg Weg;
             public string Name;
             public string Hash;
             public DateTime Ablauf;
@@ -98,6 +127,8 @@ namespace ITThemensammler
         {
             /// <summary>Spätestes Ende unabhängig von der Nutzung (über HTTP 12 Stunden, sonst unbegrenzt).</summary>
             public DateTime Hoechstens = DateTime.MaxValue;
+            /// <summary>Weg der Anmeldung: gilt nur für Anfragen auf demselben Weg.</summary>
+            public Weg Weg;
             /// <summary>Kennung für neue Themen, z. B. "ad:gemeinde\mmuster" oder "m365:m.muster@example.com" (klein geschrieben)</summary>
             public string Konto;
             /// <summary>Alle Kennungen derselben Person (Domänen- und Microsoft-365-Konto), für "eigene Themen"</summary>
@@ -160,6 +191,7 @@ namespace ITThemensammler
             }
             if (port == 0 && Https.An(einst))
             {
+                HttpAnmeldungenWiderrufen();
                 try
                 {
                     if (einst.httpsPort == Port || einst.httpsPort == ProxyPort)
@@ -181,6 +213,7 @@ namespace ITThemensammler
                 (ProxyPort == 0 || req.LocalEndPoint.Port != ProxyPort)
                     ? AuthenticationSchemes.IntegratedWindowsAuthentication
                     : AuthenticationSchemes.Anonymous;
+            Zeitgrenzen(l);
             try
             {
                 l.Start();
@@ -213,6 +246,25 @@ namespace ITThemensammler
             }
             Speicher.Protokoll("Webserver gestartet auf Port " + Port + (HttpsPort > 0 ? ", HTTPS auf Port " + HttpsPort : "") +
                 (ProxyPort > 0 ? ", Anwendungsproxy auf Port " + ProxyPort : ""));
+        }
+
+        /// <summary>
+        /// Zeitgrenzen von http.sys (Standard je 2 Minuten): Hängende Verbindungen belegen so nur kurz einen Platz. Die Gesamtdauer
+        /// eines Anfrageinhalts begrenzt Lesen(), denn EntityBody beginnt mit jedem eintreffenden Teil von vorn.
+        /// </summary>
+        private static void Zeitgrenzen(HttpListener l)
+        {
+            try
+            {
+                l.TimeoutManager.HeaderWait = TimeSpan.FromSeconds(30);
+                l.TimeoutManager.EntityBody = TimeSpan.FromSeconds(30);
+                l.TimeoutManager.DrainEntityBody = TimeSpan.FromSeconds(30);
+                l.TimeoutManager.IdleConnection = TimeSpan.FromSeconds(60);
+            }
+            catch (Exception ex)
+            {
+                Speicher.Fehler("Zeitgrenzen des Webservers", ex); // dann gelten die von Windows
+            }
         }
 
         public void Stoppen()
@@ -362,6 +414,11 @@ namespace ITThemensammler
             {
                 // Browser kann die Verbindung schon getrennt haben: darf den Dienst nicht beenden
                 try { Antworten(ctx, wf.Status, new { fehler = wf.Message }); } catch { }
+            }
+            catch (ZuGrossException ex)
+            {
+                Speicher.Fehler("Fehler bei " + ctx.Request.HttpMethod + " " + pfad, ex);
+                try { Antworten(ctx, 507, new { fehler = ex.Message }); } catch { }
             }
             catch (Exception ex)
             {
@@ -938,7 +995,7 @@ namespace ITThemensammler
                 {
                     Sitzung s;
                     string token = Token(ctx);
-                    if (token != null && _sitzungen.TryGetValue(token, out s)) s.Hash = konto.hash;
+                    if (token != null && _sitzungen.TryGetValue(token, out s) && s.Weg == WegVon(ctx)) s.Hash = konto.hash;
                 }
                 Speicher.Protokoll(admin + ": Kennwort geändert");
                 Antworten(ctx, 200, Gesamtstand(ctx, admin));
@@ -1224,15 +1281,14 @@ namespace ITThemensammler
                     Speicher.OrdnerAnlegen();
                     Directory.CreateDirectory(Speicher.AnhangOrdner);
                     string ziel = Speicher.AnhangPfad(id);
-                    string tmp = ziel + ".tmp";
                     var jpeg = ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == ImageFormat.Jpeg.Guid);
+                    using (var ms = new MemoryStream())
                     using (var p = new EncoderParameters(1))
                     {
                         p.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 88L);
-                        neu.Save(tmp, jpeg, p);
+                        neu.Save(ms, jpeg, p);
+                        Speicher.DateiErsetzen(ziel, ms.ToArray(), MaxAnhang);
                     }
-                    if (File.Exists(ziel)) File.Delete(ziel);
-                    File.Move(tmp, ziel);
                 }
             }
         }
@@ -1306,9 +1362,9 @@ namespace ITThemensammler
             lock (_sitzungen)
             {
                 foreach (var alt in _sitzungen.Where(p => p.Value.Ablauf < DateTime.UtcNow).Select(p => p.Key).ToList()) _sitzungen.Remove(alt);
-                _sitzungen[token] = new Sitzung { Name = konto.name, Hash = konto.hash, Ablauf = DateTime.UtcNow.AddMinutes(SitzungMinuten), Hoechstens = HoechstEnde(ctx) };
+                _sitzungen[token] = new Sitzung { Name = konto.name, Hash = konto.hash, Ablauf = DateTime.UtcNow.AddMinutes(SitzungMinuten), Hoechstens = HoechstEnde(ctx), Weg = WegVon(ctx) };
             }
-            ctx.Response.AppendHeader("Set-Cookie", CookieName + "=" + token + "; Path=/; HttpOnly; SameSite=Strict" + (ctx.Request.IsSecureConnection ? "; Secure" : ""));
+            ctx.Response.AppendHeader("Set-Cookie", CookieFuer(ctx, CookieName) + "=" + token + "; Path=/; HttpOnly; SameSite=Strict" + (ctx.Request.IsSecureConnection ? "; Secure" : ""));
             Speicher.Protokoll("Anmeldung " + konto.name + ", " + IpAdresse(ctx));
             Antworten(ctx, 200, Gesamtstand(ctx, konto.name));
         }
@@ -1324,20 +1380,25 @@ namespace ITThemensammler
             var konto = Speicher.EinstellungenLesen().konten.FirstOrDefault();
             if (konto == null) return;
             string token = BitConverter.ToString(Speicher.Zufall(32)).Replace("-", "").ToLowerInvariant();
-            lock (_sitzungen) _sitzungen[token] = new Sitzung { Name = konto.name, Hash = konto.hash, Ablauf = DateTime.UtcNow.AddMinutes(SitzungMinuten) };
-            ctx.Response.AppendHeader("Set-Cookie", CookieName + "=" + token + "; Path=/; HttpOnly; SameSite=Strict");
+            lock (_sitzungen) _sitzungen[token] = new Sitzung { Name = konto.name, Hash = konto.hash, Ablauf = DateTime.UtcNow.AddMinutes(SitzungMinuten), Weg = WegVon(ctx) };
+            ctx.Response.AppendHeader("Set-Cookie", CookieFuer(ctx, CookieName) + "=" + token + "; Path=/; HttpOnly; SameSite=Strict");
         }
 
         private void Abmelden(HttpListenerContext ctx)
         {
-            string token = Token(ctx);
-            if (token != null) lock (_sitzungen) _sitzungen.Remove(token);
-            ctx.Response.AppendHeader("Set-Cookie", CookieName + "=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0");
+            // die Anmeldungen beider Wege auf dem Server beenden (HTTP- und HTTPS-Cookie); im Browser gelöscht wird das des
+            // jetzigen Wegs, je Antwort geht nur ein Cookie (siehe DomaeneAnmelden). Das andere ist danach wirkungslos
+            foreach (string name in new[] { CookieName, "__Host-" + CookieName })
+            {
+                var c = ctx.Request.Cookies[name];
+                if (c != null && !string.IsNullOrEmpty(c.Value)) lock (_sitzungen) _sitzungen.Remove(c.Value);
+            }
+            ctx.Response.AppendHeader("Set-Cookie", CookieFuer(ctx, CookieName) + "=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0" + (ctx.Request.IsSecureConnection ? "; Secure" : ""));
         }
 
         private static string Token(HttpListenerContext ctx)
         {
-            var c = ctx.Request.Cookies[CookieName];
+            var c = ctx.Request.Cookies[CookieFuer(ctx, CookieName)];
             return c == null || string.IsNullOrEmpty(c.Value) ? null : c.Value;
         }
 
@@ -1350,7 +1411,7 @@ namespace ITThemensammler
                 lock (_sitzungen)
                 {
                     Sitzung s;
-                    if (_sitzungen.TryGetValue(token, out s)) return s.AdGruppe != null;
+                    if (_sitzungen.TryGetValue(token, out s) && s.Weg == WegVon(ctx)) return s.AdGruppe != null;
                 }
             return ProxyAdmin(ctx) != null;
         }
@@ -1374,7 +1435,7 @@ namespace ITThemensammler
             Sitzung s;
             lock (_sitzungen)
             {
-                if (!_sitzungen.TryGetValue(token, out s)) return null;
+                if (!_sitzungen.TryGetValue(token, out s) || s.Weg != WegVon(ctx)) return null;
                 if (s.Ablauf < DateTime.UtcNow || s.Hoechstens < DateTime.UtcNow)
                 {
                     _sitzungen.Remove(token);
@@ -1523,8 +1584,8 @@ namespace ITThemensammler
                 {
                     string at = BitConverter.ToString(Speicher.Zufall(32)).Replace("-", "").ToLowerInvariant();
                     lock (_sitzungen)
-                        _sitzungen[at] = new Sitzung { Name = name, Hash = "", AdGruppe = einst.adAdminGruppe, Ablauf = DateTime.UtcNow.AddMinutes(SitzungMinuten), Hoechstens = HoechstEnde(ctx) };
-                    ctx.Response.AppendHeader("Set-Cookie", CookieName + "=" + at + "; Path=/; HttpOnly; SameSite=Strict" + sicher);
+                        _sitzungen[at] = new Sitzung { Name = name, Hash = "", AdGruppe = einst.adAdminGruppe, Ablauf = DateTime.UtcNow.AddMinutes(SitzungMinuten), Hoechstens = HoechstEnde(ctx), Weg = WegVon(ctx) };
+                    ctx.Response.AppendHeader("Set-Cookie", CookieFuer(ctx, CookieName) + "=" + at + "; Path=/; HttpOnly; SameSite=Strict" + sicher);
                     admin = name;
                     adAdmin = true;
                     Speicher.Protokoll("Admin-Anmeldung mit Windows-Konto " + wi.Name + " (" + name + ", Gruppe " + einst.adAdminGruppe + "), " + IpAdresse(ctx));
@@ -1546,6 +1607,7 @@ namespace ITThemensammler
                     Name = name,
                     Ablauf = DateTime.UtcNow.AddHours(MitarbeiterStunden),
                     Hoechstens = HoechstEnde(ctx),
+                    Weg = WegVon(ctx),
                     Ad = adKonto
                 };
                 ma.Kennungen = Konten.Kennungen(adKonto, null);
@@ -1555,7 +1617,7 @@ namespace ITThemensammler
                     foreach (var alt in _mitarbeiter.Where(p => p.Value.Ablauf < DateTime.UtcNow).Select(p => p.Key).ToList()) _mitarbeiter.Remove(alt);
                     _mitarbeiter[token] = ma;
                 }
-                ctx.Response.AppendHeader("Set-Cookie", MitarbeiterCookie + "=" + token + "; Path=/; HttpOnly; SameSite=Strict" + sicher);
+                ctx.Response.AppendHeader("Set-Cookie", CookieFuer(ctx, MitarbeiterCookie) + "=" + token + "; Path=/; HttpOnly; SameSite=Strict" + sicher);
                 Speicher.Protokoll("Domänen-Anmeldung " + wi.Name + " (" + name + "), " + IpAdresse(ctx));
             }
             Antworten(ctx, 200, Gesamtstand(ctx, admin, null, ma, adAdmin));
@@ -1565,13 +1627,13 @@ namespace ITThemensammler
         private MitarbeiterSitzung Mitarbeiter(HttpListenerContext ctx)
         {
             if (ViaProxy(ctx)) return ProxyMitarbeiter(ctx); // Microsoft 365 (unabhängig von der Einstellung im Haus)
-            var c = ctx.Request.Cookies[MitarbeiterCookie];
+            var c = ctx.Request.Cookies[CookieFuer(ctx, MitarbeiterCookie)];
             if (c == null || string.IsNullOrEmpty(c.Value)) return null;
             if (Speicher.EinstellungenLesen().mitarbeiterAnmeldung == "aus") return null;
             lock (_mitarbeiter)
             {
                 MitarbeiterSitzung s;
-                if (!_mitarbeiter.TryGetValue(c.Value, out s)) return null;
+                if (!_mitarbeiter.TryGetValue(c.Value, out s) || s.Weg != WegVon(ctx)) return null;
                 if (s.Ablauf < DateTime.UtcNow || s.Hoechstens < DateTime.UtcNow)
                 {
                     _mitarbeiter.Remove(c.Value);
@@ -1708,10 +1770,11 @@ namespace ITThemensammler
                     }
                     Speicher.OrdnerAnlegen();
                     string ziel = Speicher.LogoPfad(dunkel);
-                    string tmp = ziel + ".tmp";
-                    neu.Save(tmp, ImageFormat.Png);
-                    if (File.Exists(ziel)) File.Delete(ziel);
-                    File.Move(tmp, ziel);
+                    using (var ms = new MemoryStream())
+                    {
+                        neu.Save(ms, ImageFormat.Png);
+                        Speicher.DateiErsetzen(ziel, ms.ToArray(), MaxBild);
+                    }
                 }
             }
         }
@@ -1744,13 +1807,31 @@ namespace ITThemensammler
             {
                 var puffer = new byte[16384];
                 int n;
-                while ((n = ctx.Request.InputStream.Read(puffer, 0, puffer.Length)) > 0)
+                var dauer = System.Diagnostics.Stopwatch.StartNew();
+                while ((n = Teil(ctx, puffer)) > 0)
                 {
+                    if (dauer.Elapsed.TotalSeconds > MaxAnfrageSekunden) throw Abgebrochen(ctx);
                     ms.Write(puffer, 0, n);
                     if (ms.Length > max) throw new WebFehler(413, zuGross);
                 }
                 return ms.ToArray();
             }
+        }
+
+        /// <summary>Höchstdauer für den ganzen Inhalt einer Anfrage (auch wenn laufend einzelne Bytes eintreffen).</summary>
+        private const int MaxAnfrageSekunden = 180;
+
+        private static int Teil(HttpListenerContext ctx, byte[] puffer)
+        {
+            try { return ctx.Request.InputStream.Read(puffer, 0, puffer.Length); }
+            catch (HttpListenerException) { throw Abgebrochen(ctx); } // Zeitgrenze oder Verbindung getrennt
+            catch (IOException) { throw Abgebrochen(ctx); }
+        }
+
+        private static WebFehler Abgebrochen(HttpListenerContext ctx)
+        {
+            try { ctx.Response.KeepAlive = false; } catch { }
+            return new WebFehler(408, L.T("Die Übertragung wurde abgebrochen oder hat zu lange gedauert."));
         }
 
         private static string Text(Dictionary<string, object> b, string feld, int max, bool pflicht)

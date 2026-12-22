@@ -152,7 +152,9 @@ explicitly: "Web server" card › "Allow unencrypted on the home network (HTTP)"
 (off by default). Without HTTPS and without this switch the web interface is
 off, and "Save" says so. Over HTTP, anyone on the same network can read
 passwords and sign-ins; sign-ins therefore only last until the browser is
-closed, at most 12 hours, and the sign-in pages show a notice. Existing
+closed, at most 12 hours, and the sign-in pages show a notice. From version
+1.56, sign-ins over HTTP are never valid over HTTPS and vice versa; sign in
+once again after switching to HTTPS. Existing
 installations without HTTPS get the switch turned on once when updating to
 1.55, so nothing stops working.
 External access with Microsoft 365 (Entra application proxy)

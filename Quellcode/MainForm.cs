@@ -1055,7 +1055,7 @@ namespace ITThemensammler
                 })
                 {
                     if (dlg.ShowDialog(this) != DialogResult.OK) return;
-                    File.WriteAllBytes(dlg.FileName, c.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Cert));
+                    Speicher.DateiErsetzen(dlg.FileName, c.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Cert), 1024 * 1024);
                     Speicher.Protokoll("HTTPS: Zertifikat exportiert (" + Https.Name(c) + ")");
                     Meldung(L.F("Zertifikat gespeichert: {0}", dlg.FileName), InfoKind.Success);
                 }
@@ -1271,7 +1271,7 @@ namespace ITThemensammler
                 string seit = Datum(konto.erstellt);
                 var info = new Label { Text = seit.Length > 0 ? L.F("angelegt am {0}", seit) : "", AutoSize = true, ForeColor = Ui.Muted, BackColor = Ui.Card, UseMnemonic = false };
                 string pwText = L.T("Kennwort ändern");
-                var pw = new ModernButton(pwText, MenuHelper.Edit, false, k) { Art = KnopfArt.Zeile };
+                var pw = new ModernButton(pwText, MenuHelper.Lock, false, k) { Art = KnopfArt.Zeile };
                 pw.UpdateSize();
                 int pwVoll = pw.Width;
                 var del = new ModernButton("", MenuHelper.Delete, false, k) { Art = KnopfArt.Symbol };

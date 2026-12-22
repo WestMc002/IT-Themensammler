@@ -295,6 +295,8 @@ namespace ITThemensammler
                 { "Das Bild ist zu groß (höchstens 10 MB).", "The image is too large (10 MB at most)." },
                 { "Das Bild ist zu groß (höchstens 3 MB).", "The image is too large (3 MB at most)." },
                 { "Die Eingabe ist zu lang.", "The input is too long." },
+                { "Die Übertragung wurde abgebrochen oder hat zu lange gedauert.", "The transfer was interrupted or took too long." },
+                { "Nicht gespeichert: {0} würde größer als {1} MB.", "Not saved: {0} would be larger than {1} MB." },
                 { "Keine Berechtigung für Port {0}. Bitte als Administrator bzw. als Dienst starten.", "No permission for port {0}. Please run as administrator or as a service." },
                 { "Port {0} ist schon belegt (anderes Programm oder der Dienst läuft bereits).", "Port {0} is already in use (another program, or the service is already running)." },
                 { "{0} bzw. {1}", "{0} or {1}" },

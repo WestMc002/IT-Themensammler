@@ -201,7 +201,9 @@ namespace ITThemensammler
             inf.Append("[Extensions]\r\n2.5.29.17 = \"{text}\"\r\n");
             for (int i = 0; i < namen.Count; i++)
                 inf.Append("_continue_ = \"dns=" + namen[i] + (i < namen.Count - 1 ? "&" : "") + "\"\r\n");
-            string ordner = Path.Combine(Path.GetTempPath(), "ITThemensammler-" + Guid.NewGuid().ToString("N"));
+            // im geschützten Datenordner, nicht im Temp-Ordner des Benutzers: dort könnte ein anderes Programm die Vorgabe austauschen
+            Speicher.OrdnerAnlegen();
+            string ordner = Path.Combine(Speicher.Ordner, "Zertifikat-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(ordner);
             try
             {

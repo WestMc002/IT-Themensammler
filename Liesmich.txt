@@ -148,8 +148,10 @@ Einschalten: Karte "Webserver" › "Unverschlüsselt im Heimnetz erlauben
 Weboberfläche aus, "Speichern" meldet das. Über HTTP lassen sich im selben
 Netz Kennwörter und Anmeldungen mitlesen; Anmeldungen gelten darum nur bis
 zum Schließen des Browsers, höchstens 12 Stunden, und die Anmeldeseiten
-zeigen einen Hinweis. Vorhandene Einrichtungen ohne HTTPS bekommen den
-Schalter beim Update auf 1.55 einmal eingeschaltet, damit nichts ausfällt.
+zeigen einen Hinweis. Ab Version 1.56 gelten Anmeldungen über HTTP nie über
+HTTPS und umgekehrt; nach dem Wechsel auf HTTPS einmal neu anmelden.
+Vorhandene Einrichtungen ohne HTTPS bekommen den Schalter beim Update auf
+1.55 einmal eingeschaltet, damit nichts ausfällt.
 Zugriff von außen mit Microsoft 365 (Entra-Anwendungsproxy)
 Mitarbeiter erreichen die Weboberfläche auch von unterwegs über eine Adresse
 von Microsoft (…msappproxy.net, HTTPS) und melden sich dort mit ihrem
@@ -379,6 +381,24 @@ aktualisieren". Das ZIP enthält dafür im Ordner "Update-von-1.22" eine Kopie
 der EXE unter dem früheren Namen (nur für das Update älterer Versionen).
 
 Versionen
+1.56  Sicherheit: Anmeldungen gelten nur noch auf dem Weg, auf dem sie
+      entstanden sind (HTTP, HTTPS oder Anwendungsproxy). Beim Wechsel auf
+      HTTPS enden alle Anmeldungen über HTTP; nach dem Update einmal neu
+      anmelden
+      Hängende oder sehr langsame Übertragungen werden beendet (Eingaben
+      und Bilder nach höchstens 3 Minuten, Update-Prüfung nach 1 Minute,
+      Update-Download nach 15 Minuten); zu tief verschachtelte Antworten
+      der Update-Prüfung gelten als unlesbar
+      Speichern: Daten, Einstellungen, Bilder, Logos und Sicherungen werden
+      über eine neue Hilfsdatei mit zufälligem Namen in einem Schritt
+      ersetzt, bei einem Fehler bleibt die bisherige Datei. Würde eine Datei
+      zu groß, um sie wieder zu lesen (Themen 64 MB, Einstellungen 4 MB),
+      wird nicht gespeichert und das gemeldet
+      Update und Wiederherstellung: Die Skripte übersetzen keinen Quelltext
+      mehr im Temp-Ordner des Benutzers (wirkt ab dem nächsten Update nach
+      1.56). Das eigene Zertifikat wird im geschützten Datenordner
+      vorbereitet
+      Knöpfe: Symbol und Text genau mittig, "Kennwort ändern" mit Schloss
 1.55  (1.53 und 1.54 nur interne Builds)
       Symbole nach der gemeinsamen Liste: "Im Browser öffnen" und
       "Release-Seite" mit Globus, "Später" in der Hinweisleiste mit Uhr

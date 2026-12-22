@@ -17,6 +17,12 @@ using System.Web.Script.Serialization;
 
 namespace ITThemensammler
 {
+    /// <summary>Die Datei würde beim Speichern größer, als sie wieder gelesen werden darf (nichts wurde geändert).</summary>
+    internal sealed class ZuGrossException : IOException
+    {
+        public ZuGrossException(string meldung) : base(meldung) { }
+    }
+
     /// <summary>
     /// Mustersuche auf fremden Daten (Dateien, Sicherungen, Netz, Verzeichnis, Journal, Manifest) mit Zeitlimit 250 ms.
     /// Eine Zeitüberschreitung gilt als „nicht eindeutig prüfbar“: IsMatch und Match liefern „passt nicht“ (Ablehnung),
@@ -481,7 +487,7 @@ namespace ITThemensammler
         {
             OrdnerAnlegen();
             TagesSicherung();
-            AtomarSchreiben(DatenPfad, Json().Serialize(d));
+            AtomarSchreiben(DatenPfad, Json().Serialize(d), MaxDaten);
             _daten = d;
             _datenStand = Zeitstempel(DatenPfad);
         }
@@ -495,7 +501,7 @@ namespace ITThemensammler
                 Directory.CreateDirectory(BackupOrdner);
                 string ziel = Path.Combine(BackupOrdner, "daten-" + DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".json");
                 if (File.Exists(ziel)) return;
-                File.Copy(DatenPfad, ziel);
+                DateiKopieren(DatenPfad, ziel);
                 foreach (var f in new DirectoryInfo(BackupOrdner).GetFiles("daten-*.json"))
                     if (f.LastWriteTime < DateTime.Now.AddDays(-BackupTage)) f.Delete();
             }
@@ -538,7 +544,7 @@ namespace ITThemensammler
             lock (Sperre)
             {
                 OrdnerAnlegen();
-                AtomarSchreiben(DatenPfad, Json().Serialize(neu));
+                AtomarSchreiben(DatenPfad, Json().Serialize(neu), MaxDaten);
                 _daten = null;
             }
             Protokoll("Daten übernommen aus " + datei + " (" + neu.anfragen.Count + " Themen)");
@@ -558,7 +564,7 @@ namespace ITThemensammler
                 if (!File.Exists(DatenPfad)) return;
                 OrdnerAnlegen();
                 Directory.CreateDirectory(BackupOrdner);
-                File.Copy(DatenPfad, Path.Combine(BackupOrdner, "daten-" + anlass + "-" + DateTime.Now.ToString("yyyy-MM-dd-HHmmss", CultureInfo.InvariantCulture) + ".json"), true);
+                DateiKopieren(DatenPfad, Path.Combine(BackupOrdner, "daten-" + anlass + "-" + DateTime.Now.ToString("yyyy-MM-dd-HHmmss", CultureInfo.InvariantCulture) + ".json"));
             }
         }
 
@@ -585,7 +591,7 @@ namespace ITThemensammler
                 kopie.Vervollstaendigen();
                 f(kopie);
                 OrdnerAnlegen();
-                AtomarSchreiben(EinstellungenPfad, Json().Serialize(kopie));
+                AtomarSchreiben(EinstellungenPfad, Json().Serialize(kopie), MaxEinstellungen);
                 _einst = kopie;
                 _einstStand = Zeitstempel(EinstellungenPfad);
             }
@@ -720,28 +726,81 @@ namespace ITThemensammler
             }
         }
 
-        /// <summary>Erst in eine Temp-Datei schreiben, dann ersetzen: ein Absturz zerstört die Datei nie halb.</summary>
-        private static void AtomarSchreiben(string pfad, string inhalt)
+        private static void AtomarSchreiben(string pfad, string inhalt, long max)
         {
-            string tmp = pfad + ".tmp";
-            File.WriteAllText(tmp, inhalt, new UTF8Encoding(false));
-            for (int i = 1; ; i++)
+            DateiErsetzen(pfad, new UTF8Encoding(false).GetBytes(inhalt), max);
+        }
+
+        /// <summary>
+        /// Datei in einem Schritt ersetzen (Regel „Eigene Dateien speichern“): vollständig in eine neue Hilfsdatei mit zufälligem
+        /// Namen im selben Ordner schreiben, dann austauschen. Bei einem Fehler bleibt die bisherige Datei. Beim Schreiben gilt
+        /// dieselbe Grenze wie beim Lesen, damit keine Datei entsteht, die danach nicht mehr gelesen werden kann.
+        /// </summary>
+        internal static void DateiErsetzen(string pfad, byte[] inhalt, long max)
+        {
+            if (inhalt.LongLength > max) throw new ZuGrossException(L.F("Nicht gespeichert: {0} würde größer als {1} MB.", Path.GetFileName(pfad), max / (1024 * 1024)));
+            Austauschen(pfad, tmp =>
             {
-                try
+                using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
-                    if (File.Exists(pfad)) File.Replace(tmp, pfad, null);
-                    else File.Move(tmp, pfad);
-                    return;
+                    fs.Write(inhalt, 0, inhalt.Length);
+                    fs.Flush(true);
                 }
-                catch (IOException)
+            });
+        }
+
+        /// <summary>Sicherungskopie ebenfalls erst vollständig anlegen, dann unter dem endgültigen Namen zeigen.</summary>
+        private static void DateiKopieren(string von, string nach)
+        {
+            Austauschen(nach, tmp => File.Copy(von, tmp, false));
+        }
+
+        private static void Austauschen(string pfad, Action<string> schreiben)
+        {
+            string tmp = pfad + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            bool vorhanden = File.Exists(pfad), fertig = false;
+            try
+            {
+                schreiben(tmp);
+                for (int i = 1; ; i++)
                 {
-                    if (i >= 5) throw;
-                    Thread.Sleep(200);
+                    try
+                    {
+                        if (File.Exists(pfad)) File.Replace(tmp, pfad, null);
+                        else File.Move(tmp, pfad);
+                        fertig = true;
+                        return;
+                    }
+                    catch (IOException)
+                    {
+                        if (i >= 5) throw;
+                        Thread.Sleep(200);
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                        if (i >= 5) throw;
+                        Thread.Sleep(200);
+                    }
                 }
-                catch (UnauthorizedAccessException)
+            }
+            finally
+            {
+                // Hilfsdatei weg – außer die bisherige Datei fehlt nach einem abgebrochenen Austausch (dann ist sie der einzige Stand)
+                if (!fertig && (!vorhanden || File.Exists(pfad))) try { File.Delete(tmp); } catch { }
+            }
+        }
+
+        /// <summary>Hilfsdateien wegräumen, die nach einem Absturz liegen geblieben sind (älter als ein Tag, nur neben vorhandenen Dateien).</summary>
+        internal static void HilfsdateienAufraeumen()
+        {
+            foreach (string ordner in new[] { Ordner, BackupOrdner })
+            {
+                if (!Directory.Exists(ordner)) continue;
+                foreach (var f in new DirectoryInfo(ordner).GetFiles("*.tmp"))
                 {
-                    if (i >= 5) throw;
-                    Thread.Sleep(200);
+                    var m = Rx.Match(f.Name, @"^(.+?)(\.[0-9a-f]{32})?\.tmp$");
+                    if (!m.Success || f.LastWriteTimeUtc > DateTime.UtcNow.AddDays(-1)) continue;
+                    if (File.Exists(Path.Combine(ordner, m.Groups[1].Value))) f.Delete();
                 }
             }
         }

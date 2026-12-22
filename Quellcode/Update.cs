@@ -87,6 +87,7 @@ namespace ITThemensammler
             try
             {
                 // Antwort auf 1 MB begrenzen (übliche Antworten haben wenige KB)
+                using (Frist(req, 60))
                 using (var resp = (HttpWebResponse)req.GetResponse())
                 using (var stream = resp.GetResponseStream())
                     text = Encoding.UTF8.GetString(ReadLimited(stream, 1024 * 1024));
@@ -265,6 +266,15 @@ namespace ITThemensammler
 
         private const long MaxZip = 64L * 1024 * 1024;
 
+        /// <summary>
+        /// Gesamtdauer einer Anfrage begrenzen: Timeout und ReadWriteTimeout gelten nur je Schritt, ein Server könnte sonst
+        /// endlos einzelne Bytes schicken. Nach Ablauf wird die Verbindung geschlossen.
+        /// </summary>
+        private static IDisposable Frist(HttpWebRequest anfrage, int sekunden)
+        {
+            return new System.Threading.Timer(o => { try { anfrage.Abort(); } catch { } }, null, sekunden * 1000, System.Threading.Timeout.Infinite);
+        }
+
         /// <summary>Stream lesen, höchstens max Bytes – sonst Abbruch.</summary>
         private static byte[] ReadLimited(Stream stream, int max)
         {
@@ -291,6 +301,7 @@ namespace ITThemensammler
             bool ok = false;
             try
             {
+                using (Frist(request, 15 * 60))
                 using (var response = (HttpWebResponse)request.GetResponse())
                 {
                     if (response.ContentLength > max) throw new Exception(L.T("Das Update ist größer als erwartet."));
@@ -326,6 +337,7 @@ namespace ITThemensammler
             request.UserAgent = UserAgent;
             request.Timeout = 15000;
             request.ReadWriteTimeout = 15000;
+            using (Frist(request, 60))
             using (var response = (HttpWebResponse)request.GetResponse())
             using (var stream = response.GetResponseStream())
             using (var ms = new MemoryStream())
@@ -716,8 +728,8 @@ namespace ITThemensammler
         }
 
         /// <summary>
-        /// Startzeit dieses Prozesses (UTC-Ticks) über GetProcessTimes wie Get-PidStartTicks in den Skripten
-        /// (nicht Process.StartTime): Die Skripte erkennen die alte Instanz an Prozess-ID und Startzeit.
+        /// Startzeit dieses Prozesses (UTC-Ticks) über GetProcessTimes, derselbe Wert wie Process.StartTime in den Skripten
+        /// (Get-PidStartTicks): Die Skripte erkennen die alte Instanz an Prozess-ID und Startzeit.
         /// </summary>
         private static long ProcessStartTicks
         {
@@ -1038,14 +1050,10 @@ namespace ITThemensammler
         // Verwaltungsfenster wieder. New-WorkFolder nutzt auch das Update-Skript.
         private const string Loader = @"
 $ErrorActionPreference = 'Stop'
-# Startzeit ueber OpenProcess 0x1000 und GetProcessTimes (Process.StartTime scheitert bei Prozessen mit Adminrechten); 0 = nicht lesbar
+# Startzeit aus Process.StartTime (mit Administratorrechten lesbar); 0 = nicht lesbar. Kein Add-Type mit Quelltext: Das uebersetzt
+# ueber Dateien im Temp-Ordner des Benutzers, die jedes seiner Programme austauschen koennte (ab 1.56)
 function Get-PidStartTicks([int]$Id) {
-  try {
-    if (-not ('ItsStartZeit' -as [type])) {
-      Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class ItsStartZeit{[DllImport(""kernel32.dll"")]static extern IntPtr OpenProcess(int a,bool b,int c);[DllImport(""kernel32.dll"")]static extern bool GetProcessTimes(IntPtr h,out long c,out long e,out long k,out long u);[DllImport(""kernel32.dll"")]static extern bool CloseHandle(IntPtr h);public static long Ticks(int id){IntPtr h=OpenProcess(0x1000,false,id);if(h==IntPtr.Zero)return 0;try{long c,e,k,u;return GetProcessTimes(h,out c,out e,out k,out u)?DateTime.FromFileTimeUtc(c).Ticks:0;}finally{CloseHandle(h);}}}'
-    }
-    return [ItsStartZeit]::Ticks($Id)
-  } catch { return 0 }
+  try { return (Get-Process -Id $Id -ErrorAction Stop).StartTime.ToUniversalTime().Ticks } catch { return 0 }
 }
 # alte Instanz an Prozess-ID und Startzeit erkennen (eine wiederverwendete Prozess-ID gilt nicht als alte Instanz;
 # gehoert die ID inzwischen einem anderen Programm, gilt die alte Instanz als beendet)
@@ -1459,14 +1467,10 @@ if (-not $NoStart -and -not $noRestart) {
         // die SHA-256 gegen $ScriptHash und führt genau diese Bytes aus. Sonst nichts verändern, FEHLER ins Update.log und das
         // Verwaltungsfenster wieder starten. Grund: Mit allen Prüfungen würde die Befehlszeile bei langen Pfaden zu lang.
         private const string RepairLoader = @"
-# Startzeit ueber OpenProcess 0x1000 und GetProcessTimes (Process.StartTime scheitert bei Prozessen mit Adminrechten); 0 = nicht lesbar
+# Startzeit aus Process.StartTime (mit Administratorrechten lesbar); 0 = nicht lesbar. Kein Add-Type mit Quelltext: Das uebersetzt
+# ueber Dateien im Temp-Ordner des Benutzers, die jedes seiner Programme austauschen koennte (ab 1.56)
 function Get-PidStartTicks([int]$Id) {
-  try {
-    if (-not ('ItsStartZeit' -as [type])) {
-      Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class ItsStartZeit{[DllImport(""kernel32.dll"")]static extern IntPtr OpenProcess(int a,bool b,int c);[DllImport(""kernel32.dll"")]static extern bool GetProcessTimes(IntPtr h,out long c,out long e,out long k,out long u);[DllImport(""kernel32.dll"")]static extern bool CloseHandle(IntPtr h);public static long Ticks(int id){IntPtr h=OpenProcess(0x1000,false,id);if(h==IntPtr.Zero)return 0;try{long c,e,k,u;return GetProcessTimes(h,out c,out e,out k,out u)?DateTime.FromFileTimeUtc(c).Ticks:0;}finally{CloseHandle(h);}}}'
-    }
-    return [ItsStartZeit]::Ticks($Id)
-  } catch { return 0 }
+  try { return (Get-Process -Id $Id -ErrorAction Stop).StartTime.ToUniversalTime().Ticks } catch { return 0 }
 }
 # alte Instanz an Prozess-ID und Startzeit erkennen (eine wiederverwendete Prozess-ID gilt nicht als alte Instanz;
 # gehoert die ID inzwischen einem anderen Programm, gilt die alte Instanz als beendet)
@@ -1944,7 +1948,7 @@ if (-not $noRestart -and -not (Test-OldInstance)) { Start-Process -FilePath $Exe
                 }
                 Speicher.Protokoll("Automatisches Update auf Version " + info.Version + " wird installiert (der Dienst startet danach neu)");
                 UpdateCheck.FolderAnlegen();
-                File.WriteAllText(Marker, info.Version);
+                Speicher.DateiErsetzen(Marker, Encoding.UTF8.GetBytes(info.Version), 1024 * 1024);
                 // das Skript beendet den Dienst, ersetzt die Dateien und startet ihn neu
                 var hilfe = UpdateCheck.Install(info, null, true).Result;
                 if (hilfe != null) Task.Run(() => HilfeUeberwachen(hilfe));
@@ -2093,10 +2097,13 @@ if (-not $noRestart -and -not (Test-OldInstance)) { Start-Process -FilePath $Exe
     /// <summary>Kleiner JSON-Leser (Objekte, Listen, Texte, Zahlen, true/false/null) für die GitHub-Antwort.</summary>
     internal static class MiniJson
     {
+        /// <summary>Höchste Verschachtelung: tiefer gilt die Antwort als unlesbar (sonst Stapelüberlauf und Absturz).</summary>
+        public const int MaxDepth = 64;
+
         public static object Parse(string s)
         {
             int i = 0;
-            object v = Value(s, ref i);
+            object v = Value(s, ref i, 0);
             Skip(s, ref i);
             if (i != s.Length) throw new InvalidDataException("JSON: unerwartete Zeichen am Ende.");
             return v;
@@ -2107,11 +2114,12 @@ if (-not $noRestart -and -not (Test-OldInstance)) { Start-Process -FilePath $Exe
             while (i < s.Length && char.IsWhiteSpace(s[i])) i++;
         }
 
-        private static object Value(string s, ref int i)
+        private static object Value(string s, ref int i, int depth)
         {
             Skip(s, ref i);
             if (i >= s.Length) throw new InvalidDataException("JSON: unerwartetes Ende.");
             char c = s[i];
+            if ((c == '{' || c == '[') && ++depth > MaxDepth) throw new InvalidDataException("JSON: zu tief verschachtelt.");
             if (c == '{')
             {
                 var d = new Dictionary<string, object>();
@@ -2124,7 +2132,7 @@ if (-not $noRestart -and -not (Test-OldInstance)) { Start-Process -FilePath $Exe
                     string key = Str(s, ref i);
                     Skip(s, ref i);
                     Expect(s, ref i, ':');
-                    d[key] = Value(s, ref i);
+                    d[key] = Value(s, ref i, depth);
                     Skip(s, ref i);
                     if (i < s.Length && s[i] == ',') { i++; continue; }
                     Expect(s, ref i, '}');
@@ -2139,7 +2147,7 @@ if (-not $noRestart -and -not (Test-OldInstance)) { Start-Process -FilePath $Exe
                 if (i < s.Length && s[i] == ']') { i++; return l; }
                 while (true)
                 {
-                    l.Add(Value(s, ref i));
+                    l.Add(Value(s, ref i, depth));
                     Skip(s, ref i);
                     if (i < s.Length && s[i] == ',') { i++; continue; }
                     Expect(s, ref i, ']');

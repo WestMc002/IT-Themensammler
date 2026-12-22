@@ -563,6 +563,12 @@ namespace ITThemensammler
 
         private int S(float v) { return (int)Math.Round(v * k); }
 
+        /// <summary>Textbreite mit Graphics messen: Ohne Graphics wird NoPadding nicht beachtet und die Breite ist zu groß.</summary>
+        internal static int TextWidth(string text, Font font, TextFormatFlags flags)
+        {
+            using (var g = Graphics.FromHwnd(IntPtr.Zero)) return TextRenderer.MeasureText(g, text, font, Size.Empty, flags).Width;
+        }
+
         private bool HatSymbol { get { return Glyph != '\0' && MenuHelper.IconFont().Length > 0; } }
 
         public void UpdateSize()
@@ -578,7 +584,7 @@ namespace ITThemensammler
                 Size = new Size(FixedWidth > 0 ? FixedWidth : h, h);
                 return;
             }
-            int tw = TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
+            int tw = TextWidth(Text, Font, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
             int w = tw + 2 * S(_art == KnopfArt.Fuss ? 16 : 12) + (HatSymbol ? S(16) + S(8) : 0);
             Size = new Size(FixedWidth > 0 ? FixedWidth : Math.Max(w, S(_art == KnopfArt.Fuss ? 120 : 96)), h);
         }
@@ -665,7 +671,7 @@ namespace ITThemensammler
                 if (HatSymbol) SymbolZeichnen(g, symbol, new RectangleF(0, 0, Width, Height));
                 return;
             }
-            int tw = TextRenderer.MeasureText(Text, Font, Size.Empty, flags).Width;
+            int tw = TextRenderer.MeasureText(g, Text, Font, Size.Empty, flags).Width;
             int icon = HatSymbol ? S(16) : 0, gap = HatSymbol ? S(8) : 0;
             int x = AlignLeft ? S(_art == KnopfArt.Fuss ? 16 : 12) : (Width - tw - icon - gap) / 2;
             if (HatSymbol)
@@ -1473,7 +1479,7 @@ namespace ITThemensammler
                 more.Visible = hasMore;
                 // "Details" etwa ein Leerzeichen hinter dem Text (+ S(3), sonst überlappt es den Text); ohne Text bündig unter der Überschrift
                 int textEnd = hasDetail
-                    ? tx + Math.Min(TextRenderer.MeasureText(st.Detail, detail.Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width, detail.Width) + S(3)
+                    ? tx + Math.Min(ModernButton.TextWidth(st.Detail, detail.Font, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix), detail.Width) + S(3)
                     : tx;
                 more.Bounds = new Rectangle(textEnd, dy, Math.Max(1, moreW), S(20));
                 more.BringToFront();

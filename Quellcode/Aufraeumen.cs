@@ -143,6 +143,8 @@ namespace ITThemensammler
             {
                 Speicher.Fehler("Verwaiste Bilder löschen", ex);
             }
+            try { Speicher.HilfsdateienAufraeumen(); }
+            catch (Exception ex) { Speicher.Fehler("Hilfsdateien löschen", ex); }
         }
     }
 }
