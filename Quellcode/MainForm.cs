@@ -62,6 +62,7 @@ namespace ITThemensammler
         // Zugriff von außen über den Entra-Anwendungsproxy (Microsoft 365)
         private readonly CardPanel _cardProxy;
         private readonly ModernCheck _proxyAn;
+        private readonly ModernCheck _httpErlaubt;
         private readonly ModernTextBox _proxyPort, _proxyIps, _kopfUpn, _kopfName;
         private readonly Label[] _proxyLabels;
         private readonly Label _proxyHint;
@@ -160,7 +161,7 @@ namespace ITThemensammler
             _btnUpdate = new ModernButton(L.T("Dienst aktualisieren"), MenuHelper.Download, true, k);
             _btnRemove = new ModernButton(L.T("Entfernen"), MenuHelper.Delete, false, k);
             _btnTest = new ModernButton(L.T("Testweise starten"), MenuHelper.Play, false, k);
-            _btnBrowser = new ModernButton(L.T("Im Browser öffnen"), MenuHelper.Link, false, k);
+            _btnBrowser = new ModernButton(L.T("Im Browser öffnen"), MenuHelper.Globe, false, k);
             _btnInstall.Click += (s, e) => Ausfuehren(L.T("Dienst wird eingerichtet …"), () =>
             {
                 TestBeenden();
@@ -192,6 +193,10 @@ namespace ITThemensammler
             _httpsKnopf.UpdateSize();
             _httpsKnopf.Click += (s, e) => HttpsMenue();
             AddRow(_cardServer, L.T("HTTPS"), L.T("Verschlüsselte Verbindung zur Weboberfläche. Ein eigenes Zertifikat erzeugt der Themensammler selbst (per Gruppenrichtlinie als vertrauenswürdig verteilen); alternativ ein Zertifikat aus dem Computerspeicher, z. B. von der Zertifizierungsstelle der Domäne."), _httpsKnopf);
+            // „Weboberflächen: HTTP im Heimnetz“: ohne HTTPS nur nach ausdrücklichem Einschalten (nur ohne HTTPS bedienbar)
+            _httpErlaubt = new ModernCheck("", k) { Width = S(46), BackColor = Ui.Card, ForeColor = Ui.Text };
+            _httpErlaubt.CheckedChanged += (s, e) => { _error.Clear(); GeaendertAnzeigen(); };
+            AddRow(_cardServer, L.T("Unverschlüsselt im Heimnetz erlauben (HTTP)"), L.T("Nur ohne HTTPS. Im selben Netz lassen sich Kennwörter und Anmeldungen mitlesen. Anmeldungen gelten darum nur bis zum Schließen des Browsers, höchstens 12 Stunden. Ohne HTTPS und ohne diesen Schalter ist die Weboberfläche aus."), _httpErlaubt);
             _httpsPort = new ModernTextBox(k) { Width = S(110) };
             _httpsPort.Box.MaxLength = 5;
             _httpsPort.Box.TextChanged += (s, e) => { _error.Clear(); GeaendertAnzeigen(); };
@@ -755,7 +760,7 @@ namespace ITThemensammler
                 {
                     _test = new WebServer();
                     _test.Starten();
-                    if (_test.HttpsFehler != null) Meldung(L.F("Testbetrieb läuft nur über HTTP, HTTPS geht nicht: {0}", _test.HttpsFehler), InfoKind.Error);
+                    if (_test.HttpsFehler != null) Meldung(L.F("HTTPS geht nicht, die Weboberfläche ist gesperrt: {0}", _test.HttpsFehler), InfoKind.Error);
                     else Meldung(L.F("Webserver läuft testweise: {0}", Adresse()), InfoKind.Success);
                 }
                 catch (Exception ex)
@@ -795,6 +800,7 @@ namespace ITThemensammler
             _httpsZertifikat = _gespeichert.httpsZertifikat;
             _httpsKnopf.Text = HttpsModusText(_httpsModus);
             _httpsPort.Text = _gespeichert.httpsPort.ToString(CultureInfo.InvariantCulture);
+            _httpErlaubt.Checked = _gespeichert.httpErlaubt == true;
             HttpsFelderSchalten();
             _sprache = L.ParseSetting(_gespeichert.sprache);
             _spracheKnopf.Text = SpracheText(_sprache);
@@ -991,6 +997,7 @@ namespace ITThemensammler
             bool an = _httpsModus.Length > 0;
             var c = Demo.Active ? null : HttpsZertifikat();
             _httpsPort.Enabled = an;
+            _httpErlaubt.Enabled = !an; // mit HTTPS ohne Bedeutung (HTTP leitet um)
             _zertKnopf.Enabled = _httpsModus == Https.ModusSpeicher;
             _zertExport.Enabled = an && !Demo.Active && (_httpsModus == Https.ModusEigen || c != null);
             string knopf, text;
@@ -1024,7 +1031,7 @@ namespace ITThemensammler
         {
             if (_gespeichert == null) return false;
             if (_httpsModus != _gespeichert.httpsModus) return true;
-            if (_httpsModus.Length == 0) return false;
+            if (_httpsModus.Length == 0) return _httpErlaubt.Checked != (_gespeichert.httpErlaubt == true);
             if (_httpsPort.Text.Trim() != _gespeichert.httpsPort.ToString(CultureInfo.InvariantCulture)) return true;
             return _httpsModus == Https.ModusSpeicher && !string.Equals(_httpsZertifikat, _gespeichert.httpsZertifikat, StringComparison.OrdinalIgnoreCase);
         }
@@ -1105,6 +1112,12 @@ namespace ITThemensammler
                 if (httpsAn) { _error.SetMessage(L.T("Bitte für HTTPS einen Port zwischen 1 und 65535 eingeben."), InfoKind.Error); return; }
                 httpsPort = _gespeichert.httpsPort;
             }
+            bool httpErlaubt = _httpErlaubt.Checked;
+            if (!httpsAn && !httpErlaubt)
+            {
+                _error.SetMessage(L.T("Bitte HTTPS einrichten oder „Unverschlüsselt im Heimnetz erlauben“ einschalten."), InfoKind.Error);
+                return;
+            }
             if (httpsAn)
             {
                 if (httpsPort == port) { _error.SetMessage(L.F("HTTPS braucht einen eigenen Port (nicht {0}).", port), InfoKind.Error); return; }
@@ -1151,6 +1164,7 @@ namespace ITThemensammler
                     e.httpsModus = httpsModus;
                     e.httpsPort = httpsPort;
                     e.httpsZertifikat = httpsZertifikat;
+                    e.httpErlaubt = httpErlaubt;
                     e.proxyAn = proxyAn;
                     e.proxyPort = proxyPort;
                     e.proxyIps = ips;

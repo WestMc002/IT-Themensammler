@@ -39,6 +39,7 @@
       <h2 data-t="pleaseSignIn">Bitte anmelden</h2>
       <p data-t="signInNeededText">Die Themenliste ist nur mit dem Windows-Konto der Firma bzw. Gemeinde erreichbar. Öffnen Sie die Seite bitte an einem
         Arbeitsplatz im Haus. Erscheint eine Kennwortabfrage, melden Sie sich mit Ihrem Windows-Anmeldenamen und Kennwort an.</p>
+      <p class="erklaerung klein http-hinweis" data-t="httpSignInHint" hidden>Unverschlüsselte Verbindung (HTTP): Die Anmeldung gilt nur bis zum Schließen des Browsers, höchstens 12 Stunden.</p>
       <button type="button" id="domaene-knopf" class="knopf" data-t="signInWindows">Mit Windows-Konto anmelden</button>
       <span id="domaene-meldung" class="meldung"></span>
     </div>
@@ -335,6 +336,7 @@
 <dialog id="anmelde-dialog" class="dialog schmal">
   <form id="anmelde-form" method="dialog">
     <h2 data-t="signInAsAdmin">Als Admin anmelden</h2>
+    <p class="erklaerung klein http-hinweis" data-t="httpSignInHint" hidden>Unverschlüsselte Verbindung (HTTP): Die Anmeldung gilt nur bis zum Schließen des Browsers, höchstens 12 Stunden.</p>
     <div class="feld"><label for="an-name" data-t="name">Name</label><input id="an-name" type="text" maxlength="50" autocomplete="username"></div>
     <div class="feld"><label for="an-kennwort" data-t="password">Kennwort</label><input id="an-kennwort" type="password" maxlength="200" autocomplete="current-password"></div>
     <div id="an-windows-zeile" class="an-oder" hidden>

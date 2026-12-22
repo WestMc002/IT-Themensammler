@@ -286,6 +286,7 @@ namespace ITThemensammler
             Speicher.EinstellungenAendern(e =>
             {
                 e.port = 8080;
+                e.httpErlaubt = true; // Beispiel ohne HTTPS: Dienst läuft über HTTP, also Schalter an
                 e.titel = "IT-Themensammlung";
                 e.untertitel = "Sammlung bis zum nächsten Vor-Ort-Termin";
                 e.kunde = "Gemeinde Musterstadt";

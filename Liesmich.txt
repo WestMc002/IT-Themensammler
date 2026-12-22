@@ -136,10 +136,20 @@ Verwaltungsfenster › Karte "Webserver" › "HTTPS":
 HTTPS läuft auf einem eigenen Port (Standard 8443); der bisherige Port leitet
 auf HTTPS um, alte Links funktionieren also weiter. Die Firewall-Regel gibt
 beide Ports frei. Geräte außerhalb der Domäne kennen das Zertifikat nicht und
-zeigen eine Warnung. Klappt HTTPS nicht (z. B. Zertifikat abgelaufen), läuft
-die Weboberfläche weiter über HTTP; der Grund steht in der Ereignisanzeige
+zeigen eine Warnung. Klappt HTTPS nicht (z. B. Zertifikat abgelaufen), zeigt
+der HTTP-Port nur eine Fehlerseite, damit Kennwörter nicht unverschlüsselt
+übertragen werden; der Grund steht in der Ereignisanzeige
 (ID 1104) und in Fehler.log. Der Zugriff von außen (Anwendungsproxy) bleibt
 bei HTTP.
+Ohne HTTPS
+Unverschlüsseltes HTTP gibt es ab Version 1.55 nur nach ausdrücklichem
+Einschalten: Karte "Webserver" › "Unverschlüsselt im Heimnetz erlauben
+(HTTP)" (Standard aus). Ohne HTTPS und ohne diesen Schalter ist die
+Weboberfläche aus, "Speichern" meldet das. Über HTTP lassen sich im selben
+Netz Kennwörter und Anmeldungen mitlesen; Anmeldungen gelten darum nur bis
+zum Schließen des Browsers, höchstens 12 Stunden, und die Anmeldeseiten
+zeigen einen Hinweis. Vorhandene Einrichtungen ohne HTTPS bekommen den
+Schalter beim Update auf 1.55 einmal eingeschaltet, damit nichts ausfällt.
 Zugriff von außen mit Microsoft 365 (Entra-Anwendungsproxy)
 Mitarbeiter erreichen die Weboberfläche auch von unterwegs über eine Adresse
 von Microsoft (…msappproxy.net, HTTPS) und melden sich dort mit ihrem
@@ -285,7 +295,7 @@ Termins) für den Vor-Ort-Termin.
     1101  Warnung      Fehler bei einer Anfrage (Einzelheiten in Fehler.log)
     1102  Fehler       daten.json bzw. einstellungen.json nicht lesbar
     1103  Warnung      Abgleich der Benutzer mit dem Active Directory fehlgeschlagen
-    1104  Warnung      HTTPS nicht eingerichtet, Weboberfläche nur über HTTP
+    1104  Warnung      HTTPS nicht eingerichtet, Weboberfläche gesperrt
   Warnungen und Fehler gleicher ID höchstens alle 10 Minuten. Jeder Eintrag
   steht in beiden Sprachen, Deutsch zuerst, darunter Englisch, unabhängig von
   der Einstellung "Sprache".
@@ -369,6 +379,22 @@ aktualisieren". Das ZIP enthält dafür im Ordner "Update-von-1.22" eine Kopie
 der EXE unter dem früheren Namen (nur für das Update älterer Versionen).
 
 Versionen
+1.55  (1.53 und 1.54 nur interne Builds)
+      Symbole nach der gemeinsamen Liste: "Im Browser öffnen" und
+      "Release-Seite" mit Globus, "Später" in der Hinweisleiste mit Uhr
+      Sicherheit: Ist HTTPS eingeschaltet, lässt es sich aber nicht
+      einrichten (z. B. Zertifikat fehlt), zeigt der HTTP-Port nur noch eine
+      Fehlerseite. Anmeldung und Daten gehen dann nicht mehr unverschlüsselt
+      über HTTP (bisher lief die Weboberfläche in diesem Fall über HTTP
+      weiter). Der Port für den Anwendungsproxy ist nicht betroffen
+      Zertifikatswechsel (z. B. verlängertes Zertifikat): Die Bindung wird
+      ohne Lücke ersetzt; klappt das nicht, wird das bisherige Zertifikat
+      wieder gebunden. Fällt HTTPS dabei trotzdem aus, ist die
+      Weboberfläche wie oben gesperrt, bis es wieder klappt
+      Ohne HTTPS nur noch mit dem neuen Schalter "Unverschlüsselt im
+      Heimnetz erlauben (HTTP)" (Standard aus; vorhandene Einrichtungen ohne
+      HTTPS bekommen ihn beim Update eingeschaltet). Anmeldungen über HTTP
+      gelten nur bis zum Schließen des Browsers, höchstens 12 Stunden
 1.52  Knöpfe einheitlich: "Abbrechen"/"Speichern" und die übrigen Knopfpaare
       gleich groß (36 hoch, mindestens 120 breit), "Speichern" mit
       Diskette; Knöpfe in den Einstellungszeilen, im Info-Fenster und in

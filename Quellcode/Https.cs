@@ -11,6 +11,7 @@ using System.Linq;
 using System.Net.NetworkInformation;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace ITThemensammler
 {
@@ -247,15 +248,44 @@ namespace ITThemensammler
             return new[] { "0.0.0.0:" + p, "[::]:" + p };
         }
 
-        /// <summary>Zertifikat für IPv4 und IPv6 an den Port binden; fremde Bindungen (z. B. IIS) bleiben unangetastet.</summary>
+        /// <summary>Bindung am Port fehlt nach einem gescheiterten Zertifikatswechsel (HTTPS dort ausgefallen).</summary>
+        internal sealed class AusgefallenException : InvalidOperationException
+        {
+            public AusgefallenException(string text) : base(text) { }
+        }
+
+        private static string Zeigen(string ipport)
+        {
+            string aus;
+            DienstSteuerung.Ausfuehren(DienstSteuerung.Netsh, "http show sslcert ipport=" + ipport, true, out aus);
+            return aus ?? "";
+        }
+
+        private static bool Hat(string ausgabe, string thumbprint)
+        {
+            return ausgabe.IndexOf(thumbprint, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static int Anlegen(string ipport, string thumbprint, bool update)
+        {
+            string aus;
+            return DienstSteuerung.Ausfuehren(DienstSteuerung.Netsh, "http " + (update ? "update" : "add") + " sslcert ipport=" + ipport +
+                " certhash=" + thumbprint + " appid=" + AppId + " certstorename=MY", true, out aus);
+        }
+
+        /// <summary>
+        /// Zertifikat für IPv4 und IPv6 an den Port binden; fremde Bindungen (z. B. IIS) bleiben unangetastet.
+        /// Wechsel des Zertifikats (ab 1.53, Befund P2): zuerst „netsh http update sslcert“ (ersetzt ohne Lücke); geht das
+        /// nicht (ältere Windows-Versionen), die alte Bindung merken, löschen, neu anlegen und bei einem Fehler die alte wieder
+        /// anlegen. Der tatsächlich erreichte Zustand steht in der Ausnahme bzw. im Protokoll.
+        /// </summary>
         public static void Binden(int port, X509Certificate2 c)
         {
             foreach (string ipport in Adressen(port))
             {
+                // IPv6 ist Zugabe: scheitert die Bindung dort, läuft HTTPS trotzdem über IPv4
                 bool ipv6 = ipport.StartsWith("[", StringComparison.Ordinal);
-                string aus;
-                DienstSteuerung.Ausfuehren(DienstSteuerung.Netsh, "http show sslcert ipport=" + ipport, true, out aus);
-                aus = aus ?? "";
+                string aus = Zeigen(ipport);
                 bool vorhanden = aus.IndexOf('{') >= 0;
                 bool eigene = aus.IndexOf(AppId, StringComparison.OrdinalIgnoreCase) >= 0;
                 if (vorhanden && !eigene)
@@ -263,11 +293,29 @@ namespace ITThemensammler
                     if (ipv6) continue;
                     throw new InvalidOperationException(L.F("Für Port {0} ist schon ein Zertifikat eines anderen Programms hinterlegt (z. B. IIS). Bitte einen anderen HTTPS-Port wählen.", port));
                 }
-                if (vorhanden && aus.IndexOf(c.Thumbprint, StringComparison.OrdinalIgnoreCase) >= 0) continue; // schon richtig
-                if (vorhanden) DienstSteuerung.Ausfuehren(DienstSteuerung.Netsh, "http delete sslcert ipport=" + ipport, true, out aus);
-                // IPv6 ist Zugabe: scheitert die Bindung dort, läuft HTTPS trotzdem über IPv4
-                DienstSteuerung.Ausfuehren(DienstSteuerung.Netsh, "http add sslcert ipport=" + ipport + " certhash=" + c.Thumbprint +
-                    " appid=" + AppId + " certstorename=MY", ipv6, out aus);
+                if (vorhanden && Hat(aus, c.Thumbprint)) continue; // schon richtig
+                if (!vorhanden)
+                {
+                    if (Anlegen(ipport, c.Thumbprint, false) != 0 && !ipv6)
+                        throw new InvalidOperationException(L.F("Das Zertifikat ließ sich nicht an Port {0} binden.", port));
+                    continue;
+                }
+
+                // eigene Bindung mit anderem Zertifikat: ersetzen
+                var alt = Regex.Match(aus, @"\b[0-9a-fA-F]{40}\b");
+                if (Anlegen(ipport, c.Thumbprint, true) == 0 && Hat(Zeigen(ipport), c.Thumbprint)) continue;
+
+                string tmp;
+                DienstSteuerung.Ausfuehren(DienstSteuerung.Netsh, "http delete sslcert ipport=" + ipport, true, out tmp);
+                if (Anlegen(ipport, c.Thumbprint, false) == 0 && Hat(Zeigen(ipport), c.Thumbprint)) continue;
+
+                // neue Bindung gescheitert: die alte wiederherstellen
+                bool zurueck = alt.Success && Anlegen(ipport, alt.Value, false) == 0 && Hat(Zeigen(ipport), alt.Value);
+                Speicher.Protokoll("HTTPS: Zertifikatswechsel an " + ipport + " gescheitert, " +
+                    (zurueck ? "bisherige Bindung wiederhergestellt" : "bisherige Bindung NICHT wiederhergestellt – HTTPS dort ausgefallen"));
+                if (ipv6) continue;
+                if (zurueck) throw new InvalidOperationException(L.F("Das neue Zertifikat ließ sich nicht an Port {0} binden, das bisherige bleibt in Gebrauch.", port));
+                throw new AusgefallenException(L.F("Das neue Zertifikat ließ sich nicht an Port {0} binden, und das bisherige ließ sich nicht wiederherstellen. HTTPS ist ausgefallen.", port));
             }
         }
 

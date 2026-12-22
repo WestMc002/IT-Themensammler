@@ -46,6 +46,17 @@ namespace ITThemensammler
         /// <summary>Pflicht-Kopfzeile bei ändernden Anfragen: fremde Webseiten können sie ohne Freigabe nicht setzen (Schutz vor CSRF).</summary>
         private const string SchutzHeader = "X-Themensammler";
         private const int SitzungMinuten = 30;
+        /// <summary>
+        /// Über HTTP (ohne Verschlüsselung, „Weboberflächen: HTTP im Heimnetz“): Anmeldungen enden spätestens nach so vielen
+        /// Stunden, auch wenn sie benutzt werden; die Cookies gelten ohnehin nur bis zum Schließen des Browsers (ohne Max-Age).
+        /// </summary>
+        private const int HttpHoechstStunden = 12;
+
+        /// <summary>Spätestes Ende einer neuen Anmeldung: über HTTP nach 12 Stunden, über HTTPS bzw. den Anwendungsproxy unbegrenzt.</summary>
+        private DateTime HoechstEnde(HttpListenerContext ctx)
+        {
+            return ctx.Request.IsSecureConnection || ViaProxy(ctx) ? DateTime.MaxValue : DateTime.UtcNow.AddHours(HttpHoechstStunden);
+        }
         private const string MitarbeiterCookie = "ITS-Mitarbeiter";
         /// <summary>Pfad mit Windows-Anmeldung (Kerberos/NTLM). Alles andere bleibt ohne Windows-Anmeldung.</summary>
         private const string DomaenePfad = "/api/domaene";
@@ -73,6 +84,8 @@ namespace ITThemensammler
 
         private sealed class Sitzung
         {
+            /// <summary>Spätestes Ende unabhängig von der Nutzung (über HTTP 12 Stunden, sonst unbegrenzt).</summary>
+            public DateTime Hoechstens = DateTime.MaxValue;
             public string Name;
             public string Hash;
             public DateTime Ablauf;
@@ -83,6 +96,8 @@ namespace ITThemensammler
         /// <summary>Mitarbeiter, angemeldet mit dem Domänenkonto.</summary>
         private sealed class MitarbeiterSitzung
         {
+            /// <summary>Spätestes Ende unabhängig von der Nutzung (über HTTP 12 Stunden, sonst unbegrenzt).</summary>
+            public DateTime Hoechstens = DateTime.MaxValue;
             /// <summary>Kennung für neue Themen, z. B. "ad:gemeinde\mmuster" oder "m365:m.muster@example.com" (klein geschrieben)</summary>
             public string Konto;
             /// <summary>Alle Kennungen derselben Person (Domänen- und Microsoft-365-Konto), für "eigene Themen"</summary>
@@ -131,9 +146,18 @@ namespace ITThemensammler
             var einst = Speicher.EinstellungenLesen();
             ProxyPort = port == 0 && einst.proxyAn == true && einst.proxyPort != Port ? einst.proxyPort : 0;
             if (ProxyPort > 0) l.Prefixes.Add("http://+:" + ProxyPort.ToString(CultureInfo.InvariantCulture) + "/");
-            // HTTPS: Zertifikat binden; geht das nicht, läuft die Weboberfläche weiter über HTTP (Hinweis in Ereignisanzeige und Fenster)
+            // HTTPS: Zertifikat binden. Geht das nicht, beantwortet der HTTP-Port nur noch eine Fehlerseite (ab 1.53, Befund P2:
+            // sonst gingen Kennwörter und Sitzungen unverschlüsselt durchs Netz, obwohl HTTPS eingeschaltet ist); Hinweis in
+            // Ereignisanzeige und Fenster. Der Port des Anwendungsproxys ist nicht betroffen (der Connector spricht HTTP).
             HttpsPort = 0;
             HttpsFehler = null;
+            // „Weboberflächen: HTTP im Heimnetz“: ohne HTTPS nur nach ausdrücklichem Einschalten
+            if (port == 0 && !Https.An(einst) && einst.httpErlaubt != true)
+            {
+                Port = 0;
+                ProxyPort = 0;
+                throw new InvalidOperationException(L.T("Ohne HTTPS ist die Weboberfläche ausgeschaltet. Bitte HTTPS einrichten oder „Unverschlüsselt im Heimnetz erlauben“ einschalten."));
+            }
             if (port == 0 && Https.An(einst))
             {
                 try
@@ -148,7 +172,7 @@ namespace ITThemensammler
                 {
                     HttpsFehler = ex.Message.Split('\n')[0].Trim();
                     Speicher.Fehler("HTTPS einrichten", ex);
-                    Ereignis.Schreiben(Ereignis.HttpsFehler, System.Diagnostics.EventLogEntryType.Warning, "HTTPS konnte nicht eingerichtet werden, die Weboberfläche läuft nur über HTTP: {0}", HttpsFehler);
+                    Ereignis.Schreiben(Ereignis.HttpsFehler, System.Diagnostics.EventLogEntryType.Warning, "HTTPS konnte nicht eingerichtet werden, die Weboberfläche ist bis zur Behebung gesperrt: {0}", HttpsFehler);
                 }
             }
             // Windows-Anmeldung nur für die Domänen-Anmeldung, sonst bliebe die Seite auf Rechnern ohne Domäne nicht frei erreichbar
@@ -213,15 +237,30 @@ namespace ITThemensammler
                 var e = Speicher.EinstellungenLesen();
                 if (!Https.An(e)) return;
                 var c = Https.Einrichten(e, HttpsPort);
+                // Bindung geprüft und in Ordnung: eine Sperre nach einem Ausfall aufheben, auch wenn wieder dasselbe Zertifikat
+                // gebunden ist (Befund P3); der Vergleich danach entscheidet nur noch über den Protokolleintrag
+                if (HttpsFehler != null)
+                {
+                    HttpsFehler = null;
+                    Speicher.Protokoll("HTTPS: Bindung wieder in Ordnung, Weboberfläche über HTTP wieder freigegeben (Umleitung)");
+                }
                 if (string.Equals(c.Thumbprint, _httpsZertifikat, StringComparison.OrdinalIgnoreCase)) return;
                 _httpsZertifikat = c.Thumbprint;
                 Speicher.Protokoll("HTTPS: Zertifikat neu gebunden (" + Https.Name(c) + ", gültig bis " +
                     c.NotAfter.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ")");
             }
+            catch (Https.AusgefallenException ex)
+            {
+                // Bindung weg, alte nicht wiederherstellbar: HTTP sperren (Fehlerseite statt Umleitung ins Leere)
+                HttpsFehler = ex.Message.Split('\n')[0].Trim();
+                Speicher.Fehler("HTTPS-Zertifikat prüfen", ex);
+                Ereignis.Schreiben(Ereignis.HttpsFehler, System.Diagnostics.EventLogEntryType.Warning, "HTTPS konnte nicht eingerichtet werden, die Weboberfläche ist bis zur Behebung gesperrt: {0}", HttpsFehler);
+            }
             catch (Exception ex)
             {
+                // die Meldung nennt den erreichten Zustand (z. B. „das bisherige bleibt in Gebrauch“)
                 Speicher.Fehler("HTTPS-Zertifikat prüfen", ex);
-                Ereignis.Schreiben(Ereignis.HttpsFehler, System.Diagnostics.EventLogEntryType.Warning, "HTTPS konnte nicht eingerichtet werden, die Weboberfläche läuft nur über HTTP: {0}", ex.Message.Split('\n')[0].Trim());
+                Ereignis.Schreiben(Ereignis.HttpsFehler, System.Diagnostics.EventLogEntryType.Warning, "HTTPS-Zertifikat konnte nicht neu gebunden werden: {0}", ex.Message.Split('\n')[0].Trim());
             }
         }
 
@@ -288,6 +327,13 @@ namespace ITThemensammler
         {
             string pfad = ctx.Request.Url.AbsolutePath;
             string methode = ctx.Request.HttpMethod;
+            // HTTPS eingeschaltet, aber nicht eingerichtet bzw. ausgefallen: über HTTP nichts verarbeiten (keine Anmeldung,
+            // keine API, keine Seite); gilt nicht für den Port des Anwendungsproxys
+            if (HttpsFehler != null && !ctx.Request.IsSecureConnection && !ViaProxy(ctx))
+            {
+                HttpsGesperrt(ctx, pfad);
+                return;
+            }
             // mit HTTPS: Anfragen über HTTP umleiten (nicht der Port des Anwendungsproxys)
             if (HttpsPort > 0 && !ctx.Request.IsSecureConnection && !ViaProxy(ctx))
             {
@@ -342,6 +388,30 @@ namespace ITThemensammler
                 ctx.Response.AppendHeader("Cache-Control", "no-store");
                 ctx.Response.ContentLength64 = 0;
                 ctx.Response.Close();
+            }
+            catch { try { ctx.Response.Abort(); } catch { } }
+        }
+
+        /// <summary>
+        /// Antwort, solange HTTPS eingeschaltet ist, aber nicht eingerichtet werden konnte: 503 mit einer kurzen Fehlerseite
+        /// (bzw. JSON für /api/). Der Inhalt der Anfrage wird nicht gelesen.
+        /// </summary>
+        private void HttpsGesperrt(HttpListenerContext ctx, string pfad)
+        {
+            string text = L.T("HTTPS ist eingeschaltet, konnte aber nicht eingerichtet werden. Damit Kennwörter nicht unverschlüsselt übertragen werden, ist die Weboberfläche gesperrt. Bitte im Verwaltungsfenster des IT-Themensammlers prüfen.");
+            try
+            {
+                if (pfad.StartsWith("/api/", StringComparison.Ordinal))
+                {
+                    Antworten(ctx, 503, new { fehler = text });
+                    return;
+                }
+                string titel = WebUtility.HtmlEncode(Ui.AppName);
+                string html = "<!DOCTYPE html><html lang=\"" + (L.German ? "de" : "en") + "\"><head><meta charset=\"utf-8\">" +
+                    "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>" + titel + "</title></head>" +
+                    "<body style=\"font-family:'Segoe UI',system-ui,sans-serif;max-width:640px;margin:48px auto;padding:0 20px\">" +
+                    "<h1 style=\"font-size:20px\">" + titel + "</h1><p>" + WebUtility.HtmlEncode(text) + "</p></body></html>";
+                Senden(ctx, 503, Encoding.UTF8.GetBytes(html), "text/html; charset=utf-8", false);
             }
             catch { try { ctx.Response.Abort(); } catch { } }
         }
@@ -1236,7 +1306,7 @@ namespace ITThemensammler
             lock (_sitzungen)
             {
                 foreach (var alt in _sitzungen.Where(p => p.Value.Ablauf < DateTime.UtcNow).Select(p => p.Key).ToList()) _sitzungen.Remove(alt);
-                _sitzungen[token] = new Sitzung { Name = konto.name, Hash = konto.hash, Ablauf = DateTime.UtcNow.AddMinutes(SitzungMinuten) };
+                _sitzungen[token] = new Sitzung { Name = konto.name, Hash = konto.hash, Ablauf = DateTime.UtcNow.AddMinutes(SitzungMinuten), Hoechstens = HoechstEnde(ctx) };
             }
             ctx.Response.AppendHeader("Set-Cookie", CookieName + "=" + token + "; Path=/; HttpOnly; SameSite=Strict" + (ctx.Request.IsSecureConnection ? "; Secure" : ""));
             Speicher.Protokoll("Anmeldung " + konto.name + ", " + IpAdresse(ctx));
@@ -1305,7 +1375,7 @@ namespace ITThemensammler
             lock (_sitzungen)
             {
                 if (!_sitzungen.TryGetValue(token, out s)) return null;
-                if (s.Ablauf < DateTime.UtcNow)
+                if (s.Ablauf < DateTime.UtcNow || s.Hoechstens < DateTime.UtcNow)
                 {
                     _sitzungen.Remove(token);
                     return null;
@@ -1453,7 +1523,7 @@ namespace ITThemensammler
                 {
                     string at = BitConverter.ToString(Speicher.Zufall(32)).Replace("-", "").ToLowerInvariant();
                     lock (_sitzungen)
-                        _sitzungen[at] = new Sitzung { Name = name, Hash = "", AdGruppe = einst.adAdminGruppe, Ablauf = DateTime.UtcNow.AddMinutes(SitzungMinuten) };
+                        _sitzungen[at] = new Sitzung { Name = name, Hash = "", AdGruppe = einst.adAdminGruppe, Ablauf = DateTime.UtcNow.AddMinutes(SitzungMinuten), Hoechstens = HoechstEnde(ctx) };
                     ctx.Response.AppendHeader("Set-Cookie", CookieName + "=" + at + "; Path=/; HttpOnly; SameSite=Strict" + sicher);
                     admin = name;
                     adAdmin = true;
@@ -1475,6 +1545,7 @@ namespace ITThemensammler
                     Konto = "ad:" + wi.Name.ToLowerInvariant(),
                     Name = name,
                     Ablauf = DateTime.UtcNow.AddHours(MitarbeiterStunden),
+                    Hoechstens = HoechstEnde(ctx),
                     Ad = adKonto
                 };
                 ma.Kennungen = Konten.Kennungen(adKonto, null);
@@ -1501,7 +1572,7 @@ namespace ITThemensammler
             {
                 MitarbeiterSitzung s;
                 if (!_mitarbeiter.TryGetValue(c.Value, out s)) return null;
-                if (s.Ablauf < DateTime.UtcNow)
+                if (s.Ablauf < DateTime.UtcNow || s.Hoechstens < DateTime.UtcNow)
                 {
                     _mitarbeiter.Remove(c.Value);
                     return null;

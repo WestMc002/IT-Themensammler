@@ -142,9 +142,19 @@ Admin window › card "Web server" › "HTTPS":
 HTTPS runs on its own port (default 8443); the previous port redirects to
 HTTPS, so old links keep working. The firewall rule allows both ports.
 Devices outside the domain don't know the certificate and show a warning.
-If HTTPS fails (e.g. certificate expired), the web interface keeps running
-over HTTP; the reason is in Event Viewer (ID 1104) and in Fehler.log.
+If HTTPS fails (e.g. certificate expired), the HTTP port only shows an error
+page, so that passwords are not sent unencrypted; the reason is in Event Viewer
+(ID 1104) and in Fehler.log.
 External access (application proxy) stays on HTTP.
+Without HTTPS
+From version 1.55, unencrypted HTTP is only available after switching it on
+explicitly: "Web server" card › "Allow unencrypted on the home network (HTTP)"
+(off by default). Without HTTPS and without this switch the web interface is
+off, and "Save" says so. Over HTTP, anyone on the same network can read
+passwords and sign-ins; sign-ins therefore only last until the browser is
+closed, at most 12 hours, and the sign-in pages show a notice. Existing
+installations without HTTPS get the switch turned on once when updating to
+1.55, so nothing stops working.
 External access with Microsoft 365 (Entra application proxy)
 Staff can also reach the web interface from outside through a Microsoft
 address (…msappproxy.net, HTTPS) and sign in there with their Microsoft 365
@@ -292,7 +302,7 @@ Monitoring
     1101  Warning      error in a request (details in Fehler.log)
     1102  Error        daten.json or einstellungen.json not readable
     1103  Warning      sync of the users with Active Directory failed
-    1104  Warning      HTTPS not set up, web interface only over HTTP
+    1104  Warning      HTTPS not set up, web interface blocked
   Warnings and errors with the same ID at most every 10 minutes.
 - Additionally in the monitoring program: service "ITThemensammler" running.
 - If the service fails, Windows restarts it (after 1, 1 and 5 minutes).

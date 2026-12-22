@@ -252,6 +252,11 @@ namespace ITThemensammler
         /// <summary>HTTPS: "" (aus), "eigen" (selbst erzeugtes Zertifikat) oder "speicher" (Zertifikat aus dem Computerspeicher).</summary>
         public string httpsModus { get; set; }
         public int httpsPort { get; set; }
+        /// <summary>
+        /// Ohne HTTPS unverschlüsselt im Heimnetz erlauben (HTTP; „Weboberflächen: HTTP im Heimnetz“, ab 1.53). Standard aus;
+        /// vorhandene Einrichtungen ohne HTTPS bekommen ihn beim Update einmal an (EinstellungenLaden).
+        /// </summary>
+        public bool? httpErlaubt { get; set; }
         /// <summary>Fingerabdruck des gewählten Zertifikats (nur "speicher").</summary>
         public string httpsZertifikat { get; set; }
         /// <summary>Mitglieder dieser AD-Gruppe sind nach der Anmeldung mit dem Windows-Konto Admins (leer = aus).</summary>
@@ -302,6 +307,7 @@ namespace ITThemensammler
             if (httpsModus != Https.ModusEigen && httpsModus != Https.ModusSpeicher) httpsModus = "";
             if (httpsPort < 1 || httpsPort > 65535) httpsPort = Https.StandardPort;
             if (httpsZertifikat == null) httpsZertifikat = "";
+            if (!httpErlaubt.HasValue) httpErlaubt = false;
             if (updateLetzte == null) updateLetzte = "";
             if (updateVersion == null) updateVersion = "";
             if (updateSeite == null) updateSeite = "";
@@ -594,6 +600,9 @@ namespace ITThemensammler
                 e = new Einstellungen();
             else
                 e = Json().Deserialize<Einstellungen>(TextLesen(EinstellungenPfad, MaxEinstellungen)) ?? new Einstellungen();
+            // bis 1.52 gab es den Schalter nicht: vorhandene Einrichtungen ohne HTTPS behalten HTTP (Schalter an), damit nach
+            // dem Update nichts ausfällt; neue Einrichtungen und solche mit HTTPS beginnen mit „aus“
+            if (!e.httpErlaubt.HasValue) e.httpErlaubt = stand != DateTime.MinValue && !Https.An(e);
             e.Vervollstaendigen();
             _einst = e;
             _einstStand = stand;

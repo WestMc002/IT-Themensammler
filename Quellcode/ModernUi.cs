@@ -1422,7 +1422,7 @@ namespace ITThemensammler
             // Knöpfe wie in einer Kartenzeile (32 hoch, mindestens 96, „Knopfgröße und Aussehen“ 6.)
             var check = new ModernButton(L.T("Jetzt prüfen"), MenuHelper.Refresh, false, k) { Art = KnopfArt.Zeile };
             var install = new ModernButton(L.T("Aktualisieren"), MenuHelper.Download, true, k) { Art = KnopfArt.Zeile };
-            var page = new ModernButton(L.T("Release-Seite"), MenuHelper.Link, false, k) { Art = KnopfArt.Zeile };
+            var page = new ModernButton(L.T("Release-Seite"), MenuHelper.Globe, false, k) { Art = KnopfArt.Zeile };
             var tip = new ModernToolTip();
             tip.SetToolTip(install, L.T("Verwaltungsfenster beenden, Programm und Dienst auf die neue Version aktualisieren und neu starten"));
             foreach (var b in new[] { check, install, page })

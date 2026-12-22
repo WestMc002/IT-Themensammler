@@ -345,6 +345,7 @@ namespace ITThemensammler
         public const char Play = '\uE768';
         public const char Export = '\uE898';
         public const char Undo = '\uE7A7';
+        public const char Globe = '\uE774'; // Im Browser öffnen, Release-Seite
 
         internal static string IconFont()
         {

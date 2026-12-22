@@ -175,6 +175,7 @@ var TEXTE_LISTE = {
   adminGroupExample: ["z. B. IT-Themensammler-Admins", "e.g. IT-Themensammler-Admins"],
   adminGroupExplain: ["Mitglieder dieser Gruppe (auch über verschachtelte Gruppen) sind nach der Anmeldung mit dem Windows-Konto Admins – automatisch, wenn die Anmeldung der Mitarbeiter mit Domänenkonto eingeschaltet ist, sonst über „Anmelden“ › „Mit Windows-Konto“. Leer = aus. Die lokalen Konten gelten weiter.", "Members of this group (also through nested groups) are admins after signing in with their Windows account – automatically if staff sign-in with a domain account is on, otherwise through “Sign in” › “Windows account”. Empty = off. The local accounts remain valid."],
   signInAsAdmin: ["Als Admin anmelden", "Sign in as admin"],
+  httpSignInHint: ["Unverschlüsselte Verbindung (HTTP): Die Anmeldung gilt nur bis zum Schließen des Browsers, höchstens 12 Stunden.", "Unencrypted connection (HTTP): the sign-in only lasts until the browser is closed, at most 12 hours."],
   name: ["Name", "Name"],
   password: ["Kennwort", "Password"],
   or: ["oder", "or"],
@@ -2317,6 +2318,9 @@ $("info").addEventListener("click", function (ev) { if (ev.target === this) this
 /* ---------- Start ---------- */
 
 texteAnwenden(); // gemerkte bzw. Browser-Sprache, bis der Server die Einstellung liefert
+
+// „Weboberflächen: HTTP im Heimnetz“: Hinweis bei unverschlüsselter Verbindung auf den Anmeldeseiten
+if (location.protocol === "http:") document.querySelectorAll(".http-hinweis").forEach(function (el) { el.hidden = false; });
 
 var jahr = String(new Date().getFullYear());
 $("jahr").textContent = jahr;
