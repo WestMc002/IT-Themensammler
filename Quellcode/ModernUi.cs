@@ -122,18 +122,14 @@ namespace ITThemensammler
             return p;
         }
 
-        public static void Open(string path)
+        /// <summary>
+        /// Datei, Ordner oder Link mit normalen Rechten öffnen (ShellOpen). Ob es ein Ordner ist, gibt der Aufrufer vor: Das
+        /// Ziel wird hier nicht abgefragt, schon das löst bei Netzwerkpfaden und Umleitungen einen Zugriff mit Administratorrechten aus.
+        /// </summary>
+        public static void Open(string target, bool folder = false)
         {
-            try
-            {
-                // Ordner mit dem Explorer über seinen festen Pfad öffnen (nie über den Suchpfad)
-                if (Directory.Exists(path))
-                    Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"),
-                        "\"" + path.TrimEnd('\\') + "\"") { UseShellExecute = false });
-                else
-                    Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-            }
-            catch { }
+            if (string.IsNullOrEmpty(target)) return;
+            ShellOpen.AsNormalUser(folder ? target.TrimEnd('\\') + "\\" : target, "", target);
         }
 
         /// <summary>Fenster mittig auf den Bildschirm mit dem Mauszeiger setzen.</summary>

@@ -18,6 +18,17 @@
 
 <table>
   <tr>
+    <td><img src="Screenshots/anmeldung-hell.png" alt="Anmeldung, hell"></td>
+    <td><img src="Screenshots/anmeldung-dunkel.png" alt="Anmeldung, dunkel"></td>
+  </tr>
+  <tr>
+    <td align="center">Anmeldung</td>
+    <td align="center">Anmeldung</td>
+  </tr>
+</table>
+
+<table>
+  <tr>
     <td><img src="Screenshots/bericht-hell.png" alt="Tagesbericht, hell"></td>
     <td><img src="Screenshots/bericht-dunkel.png" alt="Tagesbericht, dunkel"></td>
   </tr>

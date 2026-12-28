@@ -108,7 +108,9 @@ namespace ITThemensammler
         private readonly Panel _updateHost;   // Hinweisleiste oben, nur bei neuer Version sichtbar
         private readonly UpdateBar _updateBar;
         private UpdateInfo _update;           // neuere Version (null = keine)
-        private bool _updateRunning, _installing;
+        private bool _installing;
+        private Task _updateCheck;  // laufende Update-Prüfung oder null
+        private bool _updateManual; // Fehler der laufenden Prüfung zeigen (von Hand gestartet oder darauf gewartet)
         private string _updateError;          // Fehler der letzten Prüfung von Hand (Info-Fenster), kurz
         private string _updateErrorMore;      // technischer Originaltext dazu ("Details"), kann fehlen
         /// <summary>Neustart durch das Update-Skript (--nach-update): Ergebnis melden.</summary>
@@ -275,7 +277,7 @@ namespace ITThemensammler
             _dataInfo = new Label { Location = new Point(S(20), S(48)), ForeColor = Ui.Text, BackColor = Ui.Card, AutoEllipsis = true, UseMnemonic = false };
             _cardData.Controls.Add(_dataInfo);
             var openFolder = new ModernButton(L.T("Öffnen"), MenuHelper.Folder, false, k) { Art = KnopfArt.Zeile };
-            openFolder.Click += (s, e) => Ui.Open(Speicher.Ordner);
+            openFolder.Click += (s, e) => Ui.Open(Speicher.Ordner, true);
             AddRow(_cardData, L.T("Datenordner öffnen"), L.T("Ordner mit Daten, Einstellungen, Protokoll und den täglichen Sicherungen."), openFolder);
             var import = new ModernButton(L.T("Übernehmen …"), MenuHelper.Download, false, k) { Art = KnopfArt.Zeile };
             import.Click += (s, e) => Importieren();
@@ -1540,10 +1542,28 @@ namespace ITThemensammler
         /// </summary>
         private async Task<UpdateStatus> CheckForUpdates(bool manual, bool force)
         {
-            if (Demo.Active || _updateRunning) return UpdateState();
+            if (Demo.Active) return UpdateState();
+            if (_updateCheck != null)
+            {
+                // Es läuft schon eine Prüfung (meist die nach dem Start). Von Hand: darauf warten und ihr Ergebnis zeigen,
+                // nicht den alten Stand (bis 1.56 stand dort „Aktuell“); auch ein Fehler erscheint dann
+                if (!manual) return UpdateState();
+                _updateManual = true;
+                await _updateCheck;
+                return UpdateState();
+            }
             if (!force && !UpdatePruefung.Faellig()) return UpdateState();
             if (!manual && !UpdatePruefung.Auto) return UpdateState();
-            _updateRunning = true;
+            _updateManual = manual;
+            _updateCheck = RunUpdateCheck();
+            try { await _updateCheck; }
+            finally { _updateCheck = null; }
+            return UpdateState();
+        }
+
+        /// <summary>Eine Prüfung ausführen und das Ergebnis übernehmen; wirft keine Ausnahme (UI-Thread).</summary>
+        private async Task RunUpdateCheck()
+        {
             try
             {
                 var release = await Task.Run(() => UpdatePruefung.Pruefen());
@@ -1562,7 +1582,7 @@ namespace ITThemensammler
             }
             catch (Exception ex)
             {
-                if (manual) // erscheint im Info-Fenster
+                if (_updateManual) // erscheint im Info-Fenster
                 {
                     string error = ex.Message, more = ex.Data["Detail"] as string;
                     // unbekannter Fehler mit langem Text: nur "Details" mit dem Text unter "Prüfung nicht möglich"
@@ -1571,8 +1591,6 @@ namespace ITThemensammler
                     _updateErrorMore = more;
                 }
             }
-            finally { _updateRunning = false; }
-            return UpdateState();
         }
 
         private void ShowUpdateBar(bool show)

@@ -18,6 +18,17 @@
 
 <table>
   <tr>
+    <td><img src="Screenshots/anmeldung-hell.png" alt="Sign-in, light mode"></td>
+    <td><img src="Screenshots/anmeldung-dunkel.png" alt="Sign-in, dark mode"></td>
+  </tr>
+  <tr>
+    <td align="center">Sign-in</td>
+    <td align="center">Sign-in</td>
+  </tr>
+</table>
+
+<table>
+  <tr>
     <td><img src="Screenshots/bericht-hell.png" alt="Daily report, light mode"></td>
     <td><img src="Screenshots/bericht-dunkel.png" alt="Daily report, dark mode"></td>
   </tr>

@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -100,6 +101,22 @@ namespace ITThemensammler
         /// <summary>Namensanfang der Arbeitsordner unter ProgramData.</summary>
         private static string ArbeitsordnerPrefix { get { return AppInfo.Name + "-Screenshots-"; } }
 
+        /// <summary>
+        /// Browser-Profile der Aufnahmen: fester Unterordner im geschützten Datenordner, wird bei jedem Lauf wiederverwendet und
+        /// nicht gelöscht. Virenscanner (z. B. ESET, „Erweiterter Datenschutz“ im Browser-Schutz) sperren Browser-Profile gegen
+        /// andere Programme, auch gegen Administratoren; bis 1.56 blieb deshalb nach jedem Lauf ein Ordner liegen.
+        /// </summary>
+        private static string ProfilOrdner { get { return Path.Combine(Speicher.StandardOrdner, "Screenshots-Browser"); } }
+
+        /// <summary>Hinweis neben den Bildern: Ordner, die sich nicht löschen ließen (nur ASCII, steht im Ordner der Bilder).</summary>
+        private static void ResteMelden(string outDir, List<string> reste)
+        {
+            if (reste.Count == 0) return;
+            var sb = new StringBuilder("Nicht geloescht (evtl. vom Virenscanner als Browser-Profil geschuetzt):\r\n");
+            foreach (string o in reste) sb.Append("  ").Append(o).Append("\r\n");
+            try { File.WriteAllText(Path.Combine(outDir, "Hinweis.txt"), sb.ToString(), Encoding.ASCII); } catch { }
+        }
+
         public static bool RunScreenshots(string outDir)
         {
             // eigener, neu angelegter Ordner unter ProgramData (nur SYSTEM und Administratoren): Die Aufnahmen laufen mit
@@ -108,14 +125,21 @@ namespace ITThemensammler
             string temp = Path.Combine(programData, ArbeitsordnerPrefix + Guid.NewGuid().ToString("N"));
             WebServer server = null;
             string fehlerWeb = null;
+            var reste = new List<string>();
             try
             {
                 Active = true;
-                // Reste früherer Läufe (bis 1.50 blieben die Arbeitsordner oft liegen)
-                AlteArbeitsordnerEntfernen(programData);
+                // Reste früherer Läufe (bis 1.56 blieben die Arbeitsordner mit den Browser-Profilen liegen)
+                AlteArbeitsordnerEntfernen(programData, reste);
                 _browserJob = CreateJobObject(IntPtr.Zero, null);
                 Directory.CreateDirectory(outDir);
                 try { File.Delete(Path.Combine(outDir, "Fehler.txt")); } catch { }
+                try { File.Delete(Path.Combine(outDir, "Hinweis.txt")); } catch { }
+                // Datenordner absichern (nur SYSTEM und Administratoren), bevor der feste Profilordner darin benutzt wird
+                Speicher.OrdnerAnlegen();
+                string profile = ProfilOrdner;
+                Directory.CreateDirectory(profile);
+                if ((File.GetAttributes(profile) & FileAttributes.ReparsePoint) != 0) throw new IOException("Der Profilordner ist umgeleitet: " + profile);
                 Directory.CreateDirectory(temp, Speicher.Schutz());
                 string daten = Path.Combine(temp, "Daten");
                 Directory.CreateDirectory(daten);
@@ -148,15 +172,16 @@ namespace ITThemensammler
                     {
                         string suffix = dark ? "dunkel" : "hell";
 
-                        // Weboberfläche: Themen (Titelbild), Tagesbericht und Verwaltung
+                        // Weboberfläche: Themen (Titelbild), Anmeldung, Tagesbericht und Verwaltung
                         if (browser != null)
                         {
                             try
                             {
                                 string basis = "http://localhost:" + port.ToString(CultureInfo.InvariantCulture) + "/";
-                                Web(browser, temp, basis + "?farbe=" + suffix, Path.Combine(outDir, suffix + ".png"), 1280, 1000);
-                                Web(browser, temp, basis + "?demo=" + WebSchluessel + "&farbe=" + suffix + "#bericht", Path.Combine(outDir, "bericht-" + suffix + ".png"), 1280, 1000);
-                                Web(browser, temp, basis + "?demo=" + WebSchluessel + "&farbe=" + suffix + "#verwaltung", Path.Combine(outDir, "verwaltung-" + suffix + ".png"), 1280, 1100);
+                                Web(browser, profile, basis + "?farbe=" + suffix, Path.Combine(outDir, suffix + ".png"), 1280, 1000);
+                                Web(browser, profile, basis + "?farbe=" + suffix + "#anmelden", Path.Combine(outDir, "anmeldung-" + suffix + ".png"), 1280, 800);
+                                Web(browser, profile, basis + "?demo=" + WebSchluessel + "&farbe=" + suffix + "#bericht", Path.Combine(outDir, "bericht-" + suffix + ".png"), 1280, 1000);
+                                Web(browser, profile, basis + "?demo=" + WebSchluessel + "&farbe=" + suffix + "#verwaltung", Path.Combine(outDir, "verwaltung-" + suffix + ".png"), 1280, 1100);
                             }
                             catch (Exception ex)
                             {
@@ -193,7 +218,8 @@ namespace ITThemensammler
                     CloseHandle(_browserJob);
                     _browserJob = IntPtr.Zero;
                 }
-                OrdnerLoeschen(temp, 40);
+                if (!OrdnerLoeschen(temp, 40)) reste.Add(temp);
+                ResteMelden(outDir, reste);
             }
         }
 
@@ -242,9 +268,9 @@ namespace ITThemensammler
         /// <summary>
         /// Entfernt liegen gebliebene Arbeitsordner früherer Läufe: nur direkt unter ProgramData, Name genau
         /// "IT-Themensammler-Screenshots-" + 32 Hexziffern, keine Verknüpfung, Besitzer Administratoren oder SYSTEM.
-        /// Ordner mit noch offenen Dateien bleiben stehen und kommen beim nächsten Lauf wieder dran.
+        /// Was sich nicht löschen lässt, bleibt stehen, wird gemeldet und kommt beim nächsten Lauf wieder dran.
         /// </summary>
-        private static void AlteArbeitsordnerEntfernen(string programData)
+        private static void AlteArbeitsordnerEntfernen(string programData, List<string> reste)
         {
             try
             {
@@ -259,7 +285,7 @@ namespace ITThemensammler
                         if ((File.GetAttributes(ordner) & FileAttributes.ReparsePoint) != 0) continue;
                         var besitzer = Directory.GetAccessControl(ordner, AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier));
                         if (besitzer == null || !(besitzer.Equals(admins) || besitzer.Equals(system))) continue;
-                        OrdnerLoeschen(ordner, 1);
+                        if (!OrdnerLoeschen(ordner, 1)) reste.Add(ordner);
                     }
                     catch { }
                 }
@@ -377,14 +403,14 @@ namespace ITThemensammler
         }
 
         /// <summary>Eine Seite der Weboberfläche aufnehmen (Browser ohne Fenster, eigenes Profil im temporären Ordner).</summary>
-        private static void Web(string browser, string temp, string url, string datei, int breite, int hoehe)
+        private static void Web(string browser, string profile, string url, string datei, int breite, int hoehe)
         {
             try { File.Delete(datei); } catch { }
             // --do-not-de-elevate: Edge und Chrome starten sich mit Administratorrechten sonst ohne diese neu und dürfen
-            // dann weder das Profil noch das Bild im geschützten Arbeitsordner anlegen
+            // dann das Profil im geschützten Datenordner nicht anlegen
             // je Aufnahme ein eigenes Profil: Bei einem gemeinsamen Profil übergibt Edge die Aufnahme sonst an den noch
             // laufenden Vorgänger und beendet sich sofort, das Bild entsteht dann erst später (oder gar nicht)
-            string profil = Path.Combine(temp, "Browser-" + Path.GetFileNameWithoutExtension(datei));
+            string profil = Path.Combine(profile, "Browser-" + Path.GetFileNameWithoutExtension(datei));
             var args = string.Join(" ", new[]
             {
                 "--headless", "--do-not-de-elevate", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",

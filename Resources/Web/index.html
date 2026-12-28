@@ -35,13 +35,13 @@
 
   <!-- ===================== Themen ===================== -->
   <section id="seite-themen">
-    <div id="anmeldung-noetig" class="karte anmeldung-noetig" hidden>
+    <div id="anmeldung-noetig" class="karte anmelde-karte anmeldung-noetig" hidden>
       <h2 data-t="pleaseSignIn">Bitte anmelden</h2>
-      <p data-t="signInNeededText">Die Themenliste ist nur mit dem Windows-Konto der Firma bzw. Gemeinde erreichbar. Öffnen Sie die Seite bitte an einem
+      <p class="an-text" data-t="signInNeededText">Die Themenliste ist nur mit dem Windows-Konto der Firma bzw. Gemeinde erreichbar. Öffnen Sie die Seite bitte an einem
         Arbeitsplatz im Haus. Erscheint eine Kennwortabfrage, melden Sie sich mit Ihrem Windows-Anmeldenamen und Kennwort an.</p>
-      <p class="erklaerung klein http-hinweis" data-t="httpSignInHint" hidden>Unverschlüsselte Verbindung (HTTP): Die Anmeldung gilt nur bis zum Schließen des Browsers, höchstens 12 Stunden.</p>
-      <button type="button" id="domaene-knopf" class="knopf" data-t="signInWindows">Mit Windows-Konto anmelden</button>
+      <button type="button" id="domaene-knopf" class="knopf an-knopf" data-t="signInWindows">Mit Windows-Konto anmelden</button>
       <span id="domaene-meldung" class="meldung"></span>
+      <p class="an-hinweis http-hinweis" data-t="httpSignInHint" hidden>Unverschlüsselte Verbindung (HTTP): Die Anmeldung gilt nur bis zum Schließen des Browsers, höchstens 12 Stunden.</p>
     </div>
     <form id="neu-form" class="karte">
       <h2 data-t="newTopic">Neues Thema eintragen</h2>
@@ -333,22 +333,20 @@
 </footer>
 
 <!-- ===================== Dialoge ===================== -->
-<dialog id="anmelde-dialog" class="dialog schmal">
+<dialog id="anmelde-dialog" class="dialog anmelde-karte">
   <form id="anmelde-form" method="dialog">
     <h2 data-t="signInAsAdmin">Als Admin anmelden</h2>
-    <p class="erklaerung klein http-hinweis" data-t="httpSignInHint" hidden>Unverschlüsselte Verbindung (HTTP): Die Anmeldung gilt nur bis zum Schließen des Browsers, höchstens 12 Stunden.</p>
-    <div class="feld"><label for="an-name" data-t="name">Name</label><input id="an-name" type="text" maxlength="50" autocomplete="username"></div>
-    <div class="feld"><label for="an-kennwort" data-t="password">Kennwort</label><input id="an-kennwort" type="password" maxlength="200" autocomplete="current-password"></div>
+    <p class="an-text" data-t="signInAdminText">Bitte den Namen und das Kennwort des Admin-Kontos eingeben.</p>
+    <input id="an-name" type="text" maxlength="50" autocomplete="username" placeholder="Name" aria-label="Name" data-t-placeholder="name" data-t-aria="name">
+    <input id="an-kennwort" type="password" maxlength="200" autocomplete="current-password" placeholder="Kennwort" aria-label="Kennwort" data-t-placeholder="password" data-t-aria="password">
+    <button type="submit" class="knopf an-knopf" data-t="signIn">Anmelden</button>
+    <span id="an-meldung" class="meldung fehler"></span>
+    <p class="an-hinweis http-hinweis" data-t="httpSignInHint" hidden>Unverschlüsselte Verbindung (HTTP): Die Anmeldung gilt nur bis zum Schließen des Browsers, höchstens 12 Stunden.</p>
     <div id="an-windows-zeile" class="an-oder" hidden>
       <span data-t="or">oder</span>
-      <button type="button" id="an-windows" class="knopf neben" title="Für Mitglieder der eingestellten AD-Gruppe" data-t-title="forAdGroupMembers" data-t="signInWindows">Mit Windows-Konto anmelden</button>
+      <button type="button" id="an-windows" class="knopf neben an-knopf" title="Für Mitglieder der eingestellten AD-Gruppe" data-t-title="forAdGroupMembers" data-t="signInWindows">Mit Windows-Konto anmelden</button>
     </div>
-    <span id="an-meldung" class="meldung fehler block"></span>
-    <div class="fuss-knoepfe">
-      <span></span>
-      <button type="submit" class="knopf" data-t="signIn">Anmelden</button>
-      <button type="button" class="knopf neben" data-schliessen data-t="cancel">Abbrechen</button>
-    </div>
+    <button type="button" class="knopf neben an-knopf an-abbrechen" data-schliessen data-t="cancel">Abbrechen</button>
   </form>
 </dialog>
 

@@ -380,8 +380,6 @@ tbody tr.fertig td { color: var(--text-2); }
 .eigen-marke { display: block; font-size: 11px; color: var(--text-2); margin-top: 2px; }
 /* Domänen-Anmeldung */
 .ich { align-self: center; font-size: 13.5px; color: var(--text-2); padding: 0 6px; white-space: nowrap; }
-.anmeldung-noetig { max-width: 640px; }
-.anmeldung-noetig p { color: var(--text-2); margin: 6px 0 14px; }
 #seite-themen.gesperrt > :not(#anmeldung-noetig) { display: none !important; }
 @media (max-width: 760px) { .ich { display: none; } }
 
@@ -444,10 +442,21 @@ tbody tr.fertig td { color: var(--text-2); }
 .kaertchen.einfuegen-vor { box-shadow: 0 -3px 0 0 var(--akzent); }
 .kaertchen.einfuegen-nach { box-shadow: 0 3px 0 0 var(--akzent); }
 
-/* Anmeldedialog: "oder Mit Windows-Konto anmelden" */
-.an-oder { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin: 4px 0 6px; }
-.an-oder[hidden] { display: none; }
-.an-oder span { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--text-2); }
+/* Anmeldung (Globale Richtlinien › Weboberflächen: Anmeldung, Vorlage Wake on LAN): Fenster „Als Admin anmelden“ und Karte
+   „Bitte anmelden“ mit gleichem Aufbau; Felder mit Strich unten, im Fokus nur dieser in Akzentfarbe; Knöpfe über die ganze Breite */
+.anmelde-karte { width: 424px; padding: 18px; background: var(--karte); }
+.anmelde-karte h2 { font-size: 17px; margin: 0 0 6px; }
+.anmelde-karte .an-text { color: var(--text-2); font-size: 14px; margin: 0 0 14px; }
+.anmelde-karte input[type=text], .anmelde-karte input[type=password] { display: block; font-size: 17px; padding: 10px 12px; margin: 0 0 10px;
+  border-color: var(--karte-rand); border-bottom-color: var(--text-2); }
+.anmelde-karte input[type=text]:focus, .anmelde-karte input[type=password]:focus { border-bottom-color: var(--akzent); box-shadow: inset 0 -1px 0 var(--akzent); }
+.anmelde-karte .an-knopf { width: 100%; min-height: 46px; font-size: 16px; }
+.anmelde-karte .an-abbrechen { margin-top: 10px; }
+.anmelde-karte .meldung:not(:empty) { display: block; margin: 10px 0 0; }
+.anmelde-karte .an-hinweis { color: var(--text-2); font-size: 12.5px; margin: 10px 0 0; }
+.anmeldung-noetig { max-width: 100%; margin: 0 auto; }
+.an-oder { margin: 12px 0 0; }
+.an-oder span { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 12.5px; color: var(--text-2); }
 .an-oder span::before, .an-oder span::after { content: ""; flex: 1; border-top: 1px solid var(--karte-rand); }
 
 /* Ausgeblendete Benutzer */

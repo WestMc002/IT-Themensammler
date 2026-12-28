@@ -381,6 +381,20 @@ aktualisieren". Das ZIP enthält dafür im Ordner "Update-von-1.22" eine Kopie
 der EXE unter dem früheren Namen (nur für das Update älterer Versionen).
 
 Versionen
+1.57  Anleitung, Datenordner und Links öffnen sich mit normalen Rechten statt
+      mit den Administratorrechten des Verwaltungsfensters. Geht das nicht
+      (z. B. das Verwaltungsfenster läuft unter einem anderen Benutzerkonto),
+      wird nichts geöffnet und der Grund gemeldet
+      Info-Fenster: "Jetzt prüfen" wartet auf eine schon laufende Prüfung und
+      zeigt deren Ergebnis statt "Aktuell"
+      Weboberfläche: Anmeldefenster und Karte "Bitte anmelden" neu gestaltet,
+      größere Felder und Knöpfe
+      Nur für die Entwicklung, Screenshots: Bild der Anmeldung dazu; die
+      Browser-Profile liegen jetzt immer im selben Ordner
+      ("Screenshots-Browser" im Datenordner) und werden wiederverwendet.
+      Bisher blieb je Lauf ein Ordner "IT-Themensammler-Screenshots-…" unter
+      ProgramData liegen, wenn der Virenscanner Browser-Profile schützt (z. B.
+      ESET). Was sich nicht löschen lässt, steht in Screenshots\Hinweis.txt
 1.56  Sicherheit: Anmeldungen gelten nur noch auf dem Weg, auf dem sie
       entstanden sind (HTTP, HTTPS oder Anwendungsproxy). Beim Wechsel auf
       HTTPS enden alle Anmeldungen über HTTP; nach dem Update einmal neu

@@ -175,6 +175,7 @@ var TEXTE_LISTE = {
   adminGroupExample: ["z. B. IT-Themensammler-Admins", "e.g. IT-Themensammler-Admins"],
   adminGroupExplain: ["Mitglieder dieser Gruppe (auch über verschachtelte Gruppen) sind nach der Anmeldung mit dem Windows-Konto Admins – automatisch, wenn die Anmeldung der Mitarbeiter mit Domänenkonto eingeschaltet ist, sonst über „Anmelden“ › „Mit Windows-Konto“. Leer = aus. Die lokalen Konten gelten weiter.", "Members of this group (also through nested groups) are admins after signing in with their Windows account – automatically if staff sign-in with a domain account is on, otherwise through “Sign in” › “Windows account”. Empty = off. The local accounts remain valid."],
   signInAsAdmin: ["Als Admin anmelden", "Sign in as admin"],
+  signInAdminText: ["Bitte den Namen und das Kennwort des Admin-Kontos eingeben.", "Please enter the name and password of the admin account."],
   httpSignInHint: ["Unverschlüsselte Verbindung (HTTP): Die Anmeldung gilt nur bis zum Schließen des Browsers, höchstens 12 Stunden.", "Unencrypted connection (HTTP): the sign-in only lasts until the browser is closed, at most 12 hours."],
   name: ["Name", "Name"],
   password: ["Kennwort", "Password"],
@@ -2335,6 +2336,11 @@ $("domaene-knopf").onclick = async function () {
 neuLaden().then(function () {
   var start = location.hash.replace("#", "");
   if (stand.admin && (start === "bericht" || start === "verwaltung")) reiter(start);
+  // nur für die Screenshots („?farbe=…#anmelden“): Anmeldefenster mit allen Wegen zeigen
+  if (!stand.admin && start === "anmelden" && /[?&]farbe=(hell|dunkel)(&|$)/.test(location.search)) {
+    $("anmelden").onclick();
+    $("an-windows-zeile").hidden = false;
+  }
   return domaeneAutomatisch();
 });
 setInterval(function () { if (!dialogOffen() && !document.hidden) neuLaden().then(domaeneAutomatisch); }, 30000);
